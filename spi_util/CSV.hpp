@@ -45,7 +45,16 @@ SPI_UTIL_NAMESPACE
 namespace csv
 {
     std::vector<std::string> ParseLine(const char* line);
+
+    SPI_UTIL_IMPORT
+    /// <summary>
+    /// Writes a line of a vector of strings
+    /// Does not write the end of line
+    /// </summary>
+    /// <param name="os"></param>
+    /// <param name="row"></param>
     void WriteLine(std::ostream& os, const std::vector<std::string>& row);
+
     void WriteItem(std::ostream& os, const std::string& item);
 
     SPI_UTIL_DECLARE_RC_CLASS(Data);

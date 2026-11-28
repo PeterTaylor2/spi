@@ -25,18 +25,15 @@
 #include "../Map.hpp"
 #include "../DateTime.hpp"
 
-#include <spi_util/JSON.hpp>
-
 #include <unordered_map>
+#include <memory>
 #include <chrono>
 #include <ratio>
 #include <stdexcept>
 
 #undef DEBUG_LOGGING
-#ifdef DEBUG_LOGGING
-#include <iostream>
-#endif
 
+#include <iostream>
 #include <fstream>
 #include <sstream>
 
@@ -47,9 +44,6 @@
 #include <spi_util/MutexLock.hpp>
 #endif
 
-#define RECORD_PID
-
-#ifdef RECORD_PID
 // for process id
 #ifdef _MSC_VER
 #include <process.h>        // _getpid
@@ -58,14 +52,12 @@
 #include <sys/types.h>
 #include <limits.h>
 #endif
-#endif
-
-#include <ctype.h>
 
 #include <spi_util/Utils.hpp>
 #include <spi_util/StringUtil.hpp>
 #include <spi_util/UserInfo.hpp>
 #include <spi_util/CSV.hpp>
+#include <spi_util/JSON.hpp>
 #include <spi_util/FileUtil.hpp>
 #include <spi_util/UdpUpload.hpp>
 #include <spi_util/MutexLock.hpp>
@@ -188,8 +180,6 @@ namespace
             osName = "unknown";
 #endif
 
-#ifdef RECORD_PID
-
 #ifdef _MSC_VER
             try
             {
@@ -202,8 +192,6 @@ namespace
                 processId = spi_util::IntegerCast<size_t>(::getpid());
             }
             catch (...) {}
-#endif
-
 #endif
         }
     };
@@ -242,9 +230,7 @@ namespace
             jm->Insert("user", header.userName);
             jm->Insert("computer", header.computerName);
             jm->Insert("os", header.osName);
-#ifdef RECORD_PID
             jm->Insert("pid", (double)header.processId);
-#endif
             jm->Insert("context", header.context);
 
             // there was a case in testing where there was a crash seemingly due to the multi-threading
@@ -266,16 +252,32 @@ namespace
             std::ofstream os;
             if (!header.dnLocal.empty())
             {
-                std::string fn = "spi-recording-" + spi::Date::Today().ToString() + ".json";
+                // fn matches the names written by the UDP server
+                std::string fn = spi::Date::Today().ToString() + "-" + header.computerName + "-" + header.osName + ".csv";
                 std::string ffn = spi_util::path::join(header.dnLocal.c_str(), fn.c_str(), 0);
+                bool needHeader = false;
+                {
+                    std::ifstream in(ffn, std::ios::binary | std::ios::ate);
+                    needHeader = !in.is_open() || in.tellg() == std::streampos(0);
+                }
                 os.open(ffn, std::ios::app);
                 if (!os.is_open())
+                {
                     std::cerr << "WriteRecords: cannot open " << ffn << std::endl;
+                }
+                else if (needHeader)
+                {
+                    spi_util::csv::WriteLine(os,
+                        { "timestamp", "user", "pid", "context", "function", "count" });
+                    os << std::endl;
+                }
+
             }
 
             // the value shares the map (it holds a reference, not a copy), so it always
             // reflects the latest Insert calls - this relies on JSONValue not copying the map
             spi_util::JSONValue jsonValue(jm);
+            DateTime now = DateTime::Now(); // local time
 
             for (auto iter = records.begin(); iter != records.end(); ++iter)
             {
@@ -287,10 +289,18 @@ namespace
 
                 if (os.is_open())
                 {
-                    spi_util::JSONValueToStream(os, jsonValue, true, 0);
+                    spi_util::csv::WriteLine(os,
+                        { now.ToString(),
+                            header.userName,
+                            std::to_string(header.processId),
+                            header.context,
+                            iter->first,
+                            std::to_string(iter->second) });
                     os << '\n';
                 }
             }
+            if (os.is_open())
+                os.flush(); // at the end of each block of records rather than for each line
         }
         catch (std::exception& e)
         {
