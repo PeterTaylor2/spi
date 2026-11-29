@@ -324,10 +324,10 @@ namespace
 } // end of anonymous namespace
 
 void StartRecording(
-    const std::vector<double>& intervalMinutes,
     const std::string& serverName,
     int serverPort,
     const std::string& dnLocal,
+    const std::vector<double>& intervalMinutes,
     const char* version)
 {
     ValidateSchedule(intervalMinutes);      // before touching any state

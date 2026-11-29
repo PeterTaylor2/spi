@@ -58,21 +58,22 @@ SPI_BEGIN_NAMESPACE
 ///
 /// If this function is never called then all log entries are ignored.
 /// </summary>
-/// <param name="intervalMinutes">gaps between reports in minutes; non-empty, positive, optionally ending with a zero</param>
 /// <param name="serverName"></param>
 /// <param name="serverPort"></param>
 /// <param name="dnLocal"></param>
+/// <param name="intervalMinutes">gaps between reports in minutes; non-empty, positive, optionally ending with a zero</param>
 SPI_IMPORT
 void StartRecording(
-    const std::vector<double>& intervalMinutes,
     const std::string& serverName,
     int serverPort,
     const std::string& dnLocal,
+    const std::vector<double>& intervalMinutes,
     const char* version = nullptr);
 
 /// <summary>
 /// Single-interval form: equivalent to a one-element schedule.
 /// Zero (or negative) means shutdown-only reporting, as before.
+/// Maintained for backward compatibility.
 /// </summary>
 inline void StartRecording(
     int intervalMinutes,
@@ -82,8 +83,9 @@ inline void StartRecording(
     const char* version = nullptr)
 {
     StartRecording(
+        serverName, serverPort, dnLocal,
         std::vector<double>(1, static_cast<double>(intervalMinutes > 0 ? intervalMinutes : 0)),
-        serverName, serverPort, dnLocal, version);
+        version);
 }
 
 /// <summary>

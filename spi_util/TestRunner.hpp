@@ -48,7 +48,7 @@ typedef void (TestRoutine)(void);
  * Returns the number of errors detected which can be used as the
  * return value from the test routine.
  *
- * The end of the list of arguments should be indicated by passing (char*)0
+ * The end of the list of arguments should be indicated by passing nullptr
  * (not simply 0 since that will be confusing in 64-bit environment).
  */
 SPI_UTIL_IMPORT
