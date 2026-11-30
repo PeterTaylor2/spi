@@ -183,38 +183,23 @@ namespace csv
 
     void WriteItem(std::ostream& os, const std::string& item)
     {
-        // from perusing ParseLine it appears that the best case scenario
-        // we just write the item
-        // 
-        // otherwise we enclose the item in "..."
-        // 
-        // in the latter case any " in the item needs to be replaced with ""
-        // 
-        // so what is otherwise?
-        // basically a comma in item triggers otherwise
-
-        const char* work = item.c_str();
-        const char* p = strchr(work, ',');
-        if (!p)
+        if (item.find_first_of(",\"\r\n") == std::string::npos)
         {
-            // no commas in the string
+            // no special characters in the string
             os << item;
+            return;
         }
-        else
+
+        // otherwise we put quotes around the string
+        // and " becomes ""
+        os << '"';
+        for (char c : item)
         {
-            // commas in the string
-            // convert " to "" inside the quotes
-            os << '"';
-            p = strchr(work, '"');
-            while (p)
-            {
-                os << std::string(work, p - work);
-                os << '"' << '"';
-                work = p + 1;
-                p = strchr(work, '"');
-            }
-            os << work << '"';
+            if (c == '"')
+                os << '"';
+            os << c;
         }
+        os << '"';
     }
 
     Data::Data()
