@@ -103,6 +103,24 @@ void StopRecording(const char* version = nullptr);
 SPI_IMPORT
 void AddRecord(const std::string& name);
 
+SPI_IMPORT
+/// <summary>
+/// Returns recording information. If you don't want a particular piece
+/// of information then use a nullptr.
+///
+/// The actual return type is whether recording is on or not.
+/// </summary>
+bool IsRecording();
+
+SPI_IMPORT
+/// <summary>
+/// Returns recording information. If you don't want a particular piece
+/// of information then use a nullptr.
+///
+/// The actual return type is whether recording is on or not.
+/// </summary>
+bool FlushRecords();
+
 SPI_END_NAMESPACE
 
 #endif

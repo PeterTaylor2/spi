@@ -27,6 +27,8 @@ static void testStringType(void)
 
     std::string outerValue = testlib::StringTypeOuterValue(innerValue);
     SPI_POST_CONDITION(outerValue == "Hello");
+
+    testlib::test_shutdown();
 }
 
 int main(int argc, char* argv[])

@@ -25,24 +25,21 @@
 #include "../Map.hpp"
 #include "../DateTime.hpp"
 
+#include <spi_util/MutexLock.hpp>
+
 #include <unordered_map>
 #include <memory>
 #include <chrono>
+#include <condition_variable>
 #include <ratio>
 #include <stdexcept>
+#include <thread>
 
 #undef DEBUG_LOGGING
 
 #include <iostream>
 #include <fstream>
 #include <sstream>
-
-#undef RECORD_IN_NEW_THREAD
-
-#ifdef RECORD_IN_NEW_THREAD
-#include <thread>
-#include <spi_util/MutexLock.hpp>
-#endif
 
 // for process id
 #ifdef _MSC_VER
@@ -51,6 +48,7 @@
 #include <unistd.h>
 #include <sys/types.h>
 #include <limits.h>
+#include <pthread.h>
 #endif
 
 #include <spi_util/Utils.hpp>
@@ -60,14 +58,12 @@
 #include <spi_util/JSON.hpp>
 #include <spi_util/FileUtil.hpp>
 #include <spi_util/UdpUpload.hpp>
-#include <spi_util/MutexLock.hpp>
 
 SPI_BEGIN_NAMESPACE
 
 namespace
 {
     bool g_recording = false;
-    std::string g_serverIP;
     std::string g_serverName;
     int g_serverPort = 0;
     std::string g_dnLocal;
@@ -75,11 +71,43 @@ namespace
     using Clock = std::chrono::steady_clock;
     const Clock::time_point NEVER = Clock::time_point::max();
 
+    // how long StopRecording waits for writes which are still running
+    const std::chrono::milliseconds STOP_WAIT(2000);
+
+    // after a failed look-up of the server address we do not try again for this long
+    const Clock::duration LOOKUP_RETRY = std::chrono::seconds(60);
+
     std::vector<double> g_intervalMinutes;   // validated schedule
     size_t g_scheduleIndex = 0;              // next gap to use
     Clock::time_point g_scheduled = NEVER;   // next point on the original grid
 
     std::unordered_map<std::string, size_t> g_records;
+
+    size_t g_pid = 0;                   // process that called StartRecording
+    std::string g_version;              // so a forked child can send its own START
+
+    bool g_forkedChild = false;         // set in the child by pthread_atfork, straight after fork()
+
+#ifndef _MSC_VER
+    void OnForkChild()
+    {
+        g_forkedChild = true;
+    }
+#endif
+
+    size_t CurrentProcessId()
+    {
+        try
+        {
+#ifdef _MSC_VER
+            return spi_util::IntegerCast<size_t>(::_getpid());
+#else
+            return spi_util::IntegerCast<size_t>(::getpid());
+#endif
+        }
+        catch (...) {}
+        return 0;
+    }
 
     void ValidateSchedule(const std::vector<double>& minutes)
     {
@@ -128,9 +156,21 @@ namespace
         }
     }
 
+    // e.g. RecordName("RECORDING:START", "1.2.3") gives "RECORDING:START:1.2.3"
+    std::string RecordName(const char* base, const char* version)
+    {
+        std::string name = base;
+        if (version && *version)
+        {
+            name += ":";
+            name += version;
+        }
+        return name;
+    }
+
     struct RecordHeader
     {
-        std::string serverIP;
+        std::string serverIP;           // filled in by the writer thread once the address is known
         std::string serverName;
         int serverPort;
         std::string dnLocal;
@@ -142,7 +182,7 @@ namespace
 
         RecordHeader()
             :
-            serverIP(g_serverIP),
+            serverIP(),
             serverName(g_serverName),
             serverPort(g_serverPort),
             dnLocal(g_dnLocal),
@@ -180,19 +220,7 @@ namespace
             osName = "unknown";
 #endif
 
-#ifdef _MSC_VER
-            try
-            {
-                processId = spi_util::IntegerCast<size_t>(::_getpid());
-            }
-            catch (...) {}
-#else
-            try
-            {
-                processId = spi_util::IntegerCast<size_t>(::getpid());
-            }
-            catch (...) {}
-#endif
+            processId = CurrentProcessId();
         }
     };
 
@@ -233,9 +261,6 @@ namespace
             jm->Insert("pid", (double)header.processId);
             jm->Insert("context", header.context);
 
-            // there was a case in testing where there was a crash seemingly due to the multi-threading
-            SPI_UTIL_LOCAL_LOCK;
-
             std::unique_ptr<spi_util::UDPSender> sender;
             if (!header.serverIP.empty())
             {
@@ -271,7 +296,6 @@ namespace
                         { "timestamp", "user", "pid", "context", "function", "count" });
                     os << std::endl;
                 }
-
             }
 
             // the value shares the map (it holds a reference, not a copy), so it always
@@ -314,11 +338,189 @@ namespace
         }
     }
 
-    void WriteAndClearRecords()
+    // ------------------------------------------------------------------
+    // Writer threads
+    //
+    // Every block of records (including START) is written by its own thread.
+    // Each block is given a ticket number when it is handed over, and a thread
+    // waits until it is its turn before it does anything. That guarantees:
+    //   - the blocks are written in the order in which they were handed over
+    //   - only one thread at a time looks up or uses the server address
+    //   - StopRecording can wait until everything handed over so far has finished
+    //
+    // The look-up of the server address is done by the thread whose turn it is
+    // the first time one is needed (and again at most once per LOOKUP_RETRY if it
+    // fails), so the calling thread never waits for DNS, except in StopRecording
+    // where the wait is limited to STOP_WAIT.
+    //
+    // The Writer object is allocated once per StartRecording and is never deleted.
+    // A thread which is still running when the process exits can then never touch
+    // a destroyed mutex.
+    // ------------------------------------------------------------------
+    struct Writer
     {
+        std::mutex m;
+        std::condition_variable cv;
+        size_t issued;                  // tickets handed out - only the calling thread touches this
+        size_t completed;               // tickets completed - guarded by m
+
+        // the following are only touched by the thread whose turn it is
+        bool resolved;
+        bool hasFailed;
+        Clock::time_point lastFailure;
+        std::string ip;
+
+        Writer()
+            :
+            m(),
+            cv(),
+            issued(0),
+            completed(0),
+            resolved(false),
+            hasFailed(false),
+            lastFailure(),
+            ip()
+        {
+        }
+    };
+
+    Writer* g_writer = nullptr;
+
+    struct Job
+    {
+        Writer* writer;
+        size_t ticket;
         RecordHeader header;
-        WriteRecords(header, g_records);
-        g_records.clear();
+        std::unordered_map<std::string, size_t> records;
+
+        // takes the contents of r (leaving it empty)
+        Job(Writer* w, size_t t, const RecordHeader& h, std::unordered_map<std::string, size_t>& r)
+            :
+            writer(w),
+            ticket(t),
+            header(h),
+            records()
+        {
+            records.swap(r);
+        }
+    };
+
+    // takes ownership of job
+    void RunJob(Job* job)
+    {
+        std::unique_ptr<Job> owner(job);
+        Writer* w = job->writer;
+
+        try
+        {
+            {
+                std::unique_lock<std::mutex> lock(w->m);
+                while (w->completed != job->ticket)
+                    w->cv.wait(lock);
+            }
+
+            // it is now our turn - no other writer is running
+
+            if (!w->resolved && !job->header.serverName.empty())
+            {
+                if (!w->hasFailed || Clock::now() - w->lastFailure >= LOOKUP_RETRY)
+                {
+                    // returns a numeric address unchanged, and an empty string if the look-up fails
+
+#undef EMULATE_SLOW_DNS
+#ifdef EMULATE_SLOW_DNS
+                    std::this_thread::sleep_for(std::chrono::milliseconds(2500));
+#endif
+
+                    std::string ip = spi_util::UDPGetHostByName(job->header.serverName);
+                    if (ip.empty())
+                    {
+                        w->hasFailed = true;
+                        w->lastFailure = Clock::now();
+                    }
+                    else
+                    {
+                        w->ip = ip;
+                        w->resolved = true;
+                    }
+                }
+            }
+
+            // an empty address means WriteRecords skips the UDP upload (the local file is still written)
+            job->header.serverIP = w->ip;
+            WriteRecords(job->header, job->records);
+        }
+        catch (...) {}
+
+        {
+            std::lock_guard<std::mutex> lock(w->m);
+            ++w->completed;
+        }
+        w->cv.notify_all();
+    }
+
+    // hands a block of records to a writer thread (taking the contents of records)
+    void StartWrite(const RecordHeader& header, std::unordered_map<std::string, size_t>& records)
+    {
+        Writer* w = g_writer;
+        size_t ticket = w->issued;
+        Job* job = new Job(w, ticket, header, records);
+        ++w->issued;                    // only once the job exists, otherwise later writes would wait for a ticket which never completes
+
+        try
+        {
+            std::thread t(RunJob, job);
+            t.detach();
+        }
+        catch (...)
+        {
+            // could not start a thread - write it here (it still waits for its turn)
+            RunJob(job);
+        }
+    }
+
+    // true if everything handed over so far has been written
+    bool WaitForWrites(Writer* w, std::chrono::milliseconds limit)
+    {
+        const Clock::time_point deadline = Clock::now() + limit;
+
+        std::unique_lock<std::mutex> lock(w->m);
+        while (w->completed != w->issued)
+        {
+            if (w->cv.wait_until(lock, deadline) == std::cv_status::timeout)
+                return w->completed == w->issued;   // check once more: it may have finished just as we timed out
+        }
+        return true;
+    }
+
+    // We are in a child created by fork(): only the forking thread exists here. The parent's
+    // writer threads do not, so the old Writer may hold a locked mutex and jobs which will never
+    // complete. We never touch it again (it is leaked) and start afresh.
+    void ReinitialiseAfterFork()
+    {
+        g_forkedChild = false;
+        g_writer = new Writer();            // fresh, so the address is looked up again (no copy of ip)
+        g_records.clear();                  // counts copied from the parent are the parent's to send
+        g_pid = CurrentProcessId();
+
+        Clock::time_point start = Clock::now();
+        g_scheduleIndex = 0;
+        g_scheduled = start;
+        AdvanceSchedule(start);
+
+        RecordHeader header;                // new pid
+        std::unordered_map<std::string, size_t> startRecord;
+        startRecord.insert({ RecordName("RECORDING:START", g_version.c_str()), 1 });
+        StartWrite(header, startRecord);
+    }
+
+    // call before anything which uses g_writer
+    void CheckForFork()
+    {
+#ifndef _MSC_VER                        // Windows has no fork
+        if (g_recording && CurrentProcessId() != g_pid)
+            ReinitialiseAfterFork();
+#endif
     }
 
 } // end of anonymous namespace
@@ -332,62 +534,127 @@ void StartRecording(
 {
     ValidateSchedule(intervalMinutes);      // before touching any state
 
-    g_recording = true;
+    if (g_recording)
+        std::cerr << "StartRecording: called while already recording - earlier run abandoned\n";
+
+    g_writer = nullptr;
+
+    bool has_udp = !serverName.empty() && serverPort > 0;
+
+    if (!serverName.empty() && serverPort <= 0)
+    {
+        std::cerr << "StartRecording: called with serverName " << serverName << " but with serverPort " << serverPort << " which must be > 0" << std::endl;
+        std::cerr << "Ignoring serverName " << serverName << " as a result" << std::endl;
+    }
+
+    bool has_csv = !dnLocal.empty();
+    const bool enabled = has_udp || has_csv;
+
+    // re-initialise globals
+    g_recording = false;
+    g_records.clear();
+    g_intervalMinutes.clear();
+    g_serverName.clear();
+    g_serverPort = 0;
+    g_dnLocal.clear();
+    g_scheduleIndex = 0;
+    g_scheduled = NEVER;
+
+    if (!enabled)
+        return;
+
     g_intervalMinutes = intervalMinutes;
-    g_serverName = serverName;
-    g_serverPort = serverPort;
-    g_dnLocal = dnLocal;
+    if (has_udp)
+    {
+        g_serverName = serverName;
+        g_serverPort = serverPort;
+    }
+    if (has_csv)
+        g_dnLocal = dnLocal;
 
     Clock::time_point start = Clock::now();
     g_scheduleIndex = 0;
     g_scheduled = start;
     AdvanceSchedule(start);                 // first grid point = start + first gap, or NEVER for {0}
 
-    g_records.clear();
+    g_pid = CurrentProcessId();
+    g_version = (version ? version : "");
 
-    if (spi_util::IsIPv4Address(g_serverName))
-        g_serverIP = g_serverName;
-    else
-        g_serverIP = spi_util::UDPGetHostByName(g_serverName);
-
-    std::ostringstream oss;
-    oss << "RECORDING:START";
-    if (version && *version)
+    g_forkedChild = false;
+#ifndef _MSC_VER
+    static bool forkHandlerRegistered = false;      // handlers cannot be removed, so register once
+    if (!forkHandlerRegistered)
     {
-        oss << ":" << version;
+        pthread_atfork(nullptr, nullptr, OnForkChild);
+        forkHandlerRegistered = true;
     }
-    AddRecord(oss.str());
-    WriteAndClearRecords();
+#endif
+
+    g_writer = new Writer();
+
+    // the header is built here, on the calling thread, so the writer thread never reads our globals
+    RecordHeader header;
+    std::unordered_map<std::string, size_t> startRecord;
+    startRecord.insert({ RecordName("RECORDING:START", version), 1 });
+    StartWrite(header, startRecord);
+
+    // since StartWrite does not depending on g_recording we can set this last
+    g_recording = true;
 }
 
 void StopRecording(const char* version)
 {
-    if (g_recording)
+    if (!g_recording)
+        return;
+
+    CheckForFork();
+    Writer* w = g_writer;
+    const std::string stopName = RecordName("RECORDING:STOP", version);
+
+    if (WaitForWrites(w, STOP_WAIT))
     {
+        // everything handed over earlier has been written, so we can write the rest here
+        // we do not look up the address here - if it is not known there is nothing more we can do
         RecordHeader header;
+        header.serverIP = w->ip;
         WriteRecords(header, g_records);
         g_records.clear();
 
         // thus RECORDING:STOP is always the final message
-        std::ostringstream oss;
-        oss << "RECORDING:STOP";
-        if (version && *version)
-        {
-            oss << ":" << version;
-        }
-        AddRecord(oss.str());
-
-        // there should be no need to recompute the header
+        g_records.insert({ stopName, 1 });
         WriteRecords(header, g_records);
         g_records.clear();
-        g_recording = false;
     }
+    else
+    {
+        // earlier writes are still running (probably a slow look-up of the server address)
+        // queue the rest behind them, in order, and hope that the process lives long enough
+
+        AddRecord( RecordName("RECORDING:TIMEOUT", version));
+
+        RecordHeader header;
+        if (!g_records.empty())
+        {
+            std::unordered_map<std::string, size_t> remaining;
+            remaining.swap(g_records);
+            StartWrite(header, remaining);
+        }
+
+        std::unordered_map<std::string, size_t> stopRecord;
+        stopRecord.insert({ stopName, 1 });
+        StartWrite(header, stopRecord);
+    }
+
+    g_recording = false;
 }
 
 void AddRecord(const std::string& name)
 {
     if (g_recording)
     {
+        if (g_forkedChild)
+            ReinitialiseAfterFork();
+
         // if we have passed a scheduled recording time then we
         // record everything we have so far
         //
@@ -397,6 +664,7 @@ void AddRecord(const std::string& name)
             Clock::time_point now = Clock::now();
             if (now >= g_scheduled)
             {
+                CheckForFork();
                 // skip any grid points that we passed while idle
                 AdvanceSchedule(now);
 
@@ -406,13 +674,7 @@ void AddRecord(const std::string& name)
                     records.swap(g_records);
 
                     RecordHeader header;
-
-#ifdef RECORD_IN_NEW_THREAD
-                    std::thread t(WriteRecords, header, std::move(records));
-                    t.detach();
-#else
-                    WriteRecords(header, records);
-#endif
+                    StartWrite(header, records);
                 }
             }
         }
@@ -429,5 +691,20 @@ void AddRecord(const std::string& name)
     }
 }
 
-SPI_END_NAMESPACE
+bool IsRecording()
+{
+    return g_recording;
+}
 
+bool FlushRecords()
+{
+    if (!g_recording)
+        return false;
+
+    CheckForFork();  // a child clears the parent's counts here
+    Writer* w = g_writer;
+
+    return WaitForWrites(w, STOP_WAIT);
+}
+
+SPI_END_NAMESPACE
