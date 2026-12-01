@@ -3,6 +3,7 @@ DEBUG?=$(MEMCHECK)
 WAIT?=0
 PROFILE?=0
 REPEAT?=0
+JOBS:=$(patsubst -j%,%,$(filter -j%,$(MAKEFLAGS)))
 
 build:
 	$(MAKE) -C $(U_PRODUCT_HOME)/python
@@ -27,6 +28,10 @@ ifneq ($(REPEAT),0)
 OPTS+=-N$(REPEAT)
 endif
 
+ifneq ($(JOBS),)
+OPTS+=-j$(JOBS)
+endif
+
 ifneq ($(PROFILE),0)
 PROFILE_LOG?=profile.log
 PROFILE_OPTS+=--profile
@@ -35,7 +40,7 @@ endif
 ifdef PROFILE_LOG
 PROFILE_OPTS+=--profileLog=$(PROFILE_LOG)
 endif
-
+ 
 DRIVER:=$(basename $(notdir $(NAME)))
 
 ABI_DIR:=$(U_PRODUCT_HOME)/$(G_ABI)/py$(G_PY_VERSION)
@@ -49,6 +54,18 @@ PATH:=$(ABI_DIR):$(PATH)
 
 export PYTHONPATH
 export PATH
+
+.PHONY: all run
+
+all:
+	$(MAKE) run-all
+	$(MAKE) compare-all
+	$(MAKE) save-calls
+	$(MAKE) detail
+
+run:
+	$(MAKE) run-one
+	$(MAKE) compare-one
 
 run-one:
 ifndef NAME
