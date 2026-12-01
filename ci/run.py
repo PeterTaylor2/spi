@@ -10,10 +10,16 @@ import shutil
 from pathlib import Path
 import subprocess
 import sys
-import sysconfig
 import threading
 import shutil
 import datetime
+import socket
+import subprocess
+import time
+import csv
+import glob
+import signal
+from collections import Counter, defaultdict
 
 ROOT = Path(__file__).resolve().parents[1]
 RESULTS = ROOT / 'test-results'
@@ -137,18 +143,115 @@ def fetch_proxy():
             server.shutdown()
             worker.join()
 
+def port_in_use(port):
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        # bind the wildcard address so a server on 0.0.0.0 or 127.0.0.1 both conflict
+        # do NOT set SO_REUSEADDR: on Windows it lets a second socket share the port
+        s.bind(("0.0.0.0", port))
+        return False
+    except OSError:
+        return True
+    finally:
+        s.close()
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--jobs', type=int, default=2)
-    parser.add_argument('--skip-build', action='store_true', help='Use existing runtime libraries')
-    parser.add_argument('--python-tag', help='Override the makefile Python version, e.g. 3-abi')
-    parser.add_argument('--make-arg', action='append', default=[], help='Additional make variable assignment')
-    opts = parser.parse_args()
-    RESULTS.mkdir(exist_ok=True)
-    make, args, abi, tag = configuration(opts.python_tag)
-    args.extend(opts.make_arg)
+def start_udp_server_if_needed(port):
+    """returns the Popen object if we started a server, otherwise None"""
+    if port_in_use(port):
+        print("UDP server already running on port {%s} - leaving it alone" % port)
+        return None
 
+    SERVER_SCRIPT = ROOT / "recorder/udp_json_server.py"
+    LOG_DIR = RESULTS / "logs"
+    LOG = RESULTS / 'udp-json-server.log'
+
+    with LOG.open('w', encoding='utf-8') as output:
+
+        # when starting (Windows only needs the flag; harmless to omit elsewhere)
+        flags = subprocess.CREATE_NEW_PROCESS_GROUP if sys.platform == "win32" else 0
+        proc = subprocess.Popen([sys.executable, str(SERVER_SCRIPT), "--port", str(port),
+                                 "--log-dir", str(LOG_DIR), "--debug"],
+                                stdout=output, stderr=subprocess.STDOUT,
+                                creationflags=flags)
+
+        # wait until it has really bound the port (or died)
+        deadline = time.time() + 10
+        while time.time() < deadline:
+            if proc.poll() is not None:
+                raise RuntimeError("UDP server exited early with code %s" %
+                                   proc.returncode)
+            if port_in_use(port):
+                print("started UDP server (pid %s)" % proc.pid)
+                return proc
+            time.sleep(0.1)
+        proc.kill()
+        raise RuntimeError("UDP server did not start listening within 10 seconds")
+
+def stop_udp_server(proc):
+    if proc is None:
+        return
+
+    print("stopping the UDP server")
+
+    if sys.platform == "win32":
+        proc.send_signal(signal.CTRL_BREAK_EVENT)
+    else:
+        proc.terminate()
+    try:
+        proc.wait(timeout=10)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        proc.wait()
+
+def check_recording_dir(directory, expected, check_order=True):
+    """
+    Aggregates the rows of the YYYY-MM-DD-*.csv files in directory and compares the
+    summed count per function with expected (a dict: function -> count, including
+    "RECORDING:START" and "RECORDING:STOP" entries).
+
+    Per (file, pid): the first row must be a START, and once a STOP has been seen
+    nothing else may follow it unless it is a new START (re-used pid).
+    A missing STOP is not an error here - give expected a lower STOP count instead.
+
+    Returns a list of problem strings (empty if all is well).
+    """
+    problems = []
+    pattern = os.path.join(directory, "[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]-*.csv")
+    files = sorted(glob.glob(pattern))
+    if not files:
+        problems.append("no files matching %s" % pattern)
+
+    totals = Counter()
+    for fn in files:
+        state = {}                       # pid -> "running" or "stopped"
+        with open(fn, newline="") as f:
+            for row in csv.DictReader(f):
+                func, pid = row["function"], row["pid"]
+                totals[func] += int(float(row["count"]))
+
+                if not check_order:
+                    continue
+
+                is_start = func.startswith("RECORDING:START")
+                is_stop = func.startswith("RECORDING:STOP")
+                where = "%s pid %s" % (os.path.basename(fn), pid)
+
+                if is_start:
+                    state[pid] = "running"         # also begins a re-used pid
+                elif pid not in state:
+                    problems.append("%s: '%s' before any START" % (where, func))
+                elif state[pid] == "stopped":
+                    problems.append("%s: '%s' after STOP" % (where, func))
+                elif is_stop:
+                    state[pid] = "stopped"
+
+    for func in sorted(set(totals) | set(expected)):
+        got, want = totals.get(func, 0), expected.get(func, 0)
+        if got != want:
+            problems.append("%s: count %d, expected %d" % (func, got, want))
+    return problems
+
+def actions(opts, make, args, abi, tag):
     create_site_mk(args)
 
     command = [make, f'-j{opts.jobs}', '-s']
@@ -200,6 +303,91 @@ def main():
 
     return int(bool(failures))
 
+def check_recording():
+    csv_expected = {
+        "CLASS:ClassA" : 2,
+        "CLASS:ClassB" : 2,
+        "CLASS:testlib.Data" : 3,
+        "CLASS:testlib.Outer" : 1,
+        "CLASS:testlib.SubData" : 3,
+        "FunctionA" : 2,
+        "FunctionB" : 6,
+        "FunctionC" : 4,
+        "IntermediateRecording" : 1,
+        "RECORDING:START:1.0.0.0" : 5,
+        "RECORDING:START:1.2.3.4" : 2,
+        "RECORDING:STOP:1.0.0.0" : 5,
+        "RECORDING:STOP:1.2.3.4" : 2,
+        "Recording" : 1 }
+
+    udp_expected = {
+        "CLASS:ClassA" : 2,
+        "CLASS:ClassB" : 2,
+        "FunctionA" : 2,
+        "FunctionB" : 6,
+        "FunctionC" : 4,
+        "IntermediateRecording" : 1,
+        "RECORDING:START:1.2.3.4" : 2,
+        "RECORDING:STOP:1.2.3.4" : 2,
+        "Recording" : 1 }
+
+    if sys.platform != "win32":
+        csv_expected["ChildB"] = 1
+        csv_expected["ParentA"] = 1
+        csv_expected["ParentC"] = 1
+        csv_expected["RECORDING:START:1.2.3.4"] = 4
+        csv_expected["RECORDING:STOP:1.2.3.4"] = 4
+
+        udp_expected["ChildB"] = 1
+        udp_expected["ParentA"] = 1
+        udp_expected["ParentC"] = 1
+        udp_expected["RECORDING:START:1.2.3.4"] = 4
+        udp_expected["RECORDING:STOP:1.2.3.4"] = 4
+
+    csv_problems = check_recording_dir(RESULTS, csv_expected, check_order=True)
+
+    # there is a small chance that the datagrams are published out of sequence to that
+    # in which they were sent - hence we don't check the order of the CSV files
+    udp_problems = check_recording_dir(RESULTS / "logs", udp_expected, check_order=False)
+
+    if len(csv_problems) or len(udp_problems):
+        print("failures detected in recording - errors written to recording_error.log")
+
+        with open(RESULTS / "recording_error.log", 'w', newline='\n') as efp:
+            for prob in csv_problems:
+                efp.write("csv: %s\n" % prob)
+                print("csv: %s" % prob)
+
+            for prob in udp_problems:
+                efp.write("udp: %s\n" % prob)
+                print("udp: %s" % prob)
+        return 1
+
+    print("no failures detected in recording")
+    return 0
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--jobs', type=int, default=2)
+    parser.add_argument('--skip-build', action='store_true', help='Use existing runtime libraries')
+    parser.add_argument('--python-tag', help='Override the makefile Python version, e.g. 3-abi')
+    parser.add_argument('--make-arg', action='append', default=[], help='Additional make variable assignment')
+    opts = parser.parse_args()
+    RESULTS.mkdir(exist_ok=True)
+    make, args, abi, tag = configuration(opts.python_tag)
+    args.extend(opts.make_arg)
+
+    udp_server = start_udp_server_if_needed(5555)
+
+    try:
+        failed = actions(opts, make, args, abi, tag)
+    finally:
+        stop_udp_server(udp_server)
+
+    if check_recording():
+        failed = 1
+
+    return failed
 
 if __name__ == '__main__':
     raise SystemExit(main())
