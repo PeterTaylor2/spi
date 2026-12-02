@@ -210,11 +210,34 @@ private:
     bool m_started;
 };
 
+/// <summary>
+/// Creates a new directory.
+/// If the directory already exists then does nothing.
+/// Reports an error if the directory is a file or cannot be created or the input directory is undefined.
+/// </summary>
+/// <param name="dn">Directory to create</param>
+/// <returns>The normalized name of the directory if it is created. If the directory already exists return an empty string.</returns>
 SPI_UTIL_IMPORT
-void MakeDirectory(const std::string& dn);
+std::string MakeDirectory(const std::string& dn);
 
+/// <summary>
+/// Creates a new directory and any directories higher up the path which do not exist.
+/// If the directory already exists then does nothing.
+/// Reports an error if any of the intermediate directories cannot be created or the input directory is undefined.
+/// </summary>
+/// <param name="dn">Directory to create</param>
+/// <returns>Vector of all directories in the order of creation. To delete them reverse the order.</returns>
 SPI_UTIL_IMPORT
-void MakeDirectories(const std::string& dn);
+std::vector<std::string> MakeDirectories(const std::string& dn);
+
+/// <summary>
+/// Removes an empty directory.
+/// Returns the normalised name if it was removed, or an empty string if there was nothing to remove.
+/// Reports an error if the directory could not be removed, or if dn was actually a filename instead.
+/// </summary>
+/// <param name="dn">Directory to remove</param>
+SPI_UTIL_IMPORT
+std::string RemoveEmptyDirectory(const std::string& dn);
 
 namespace glob
 {

@@ -31,6 +31,8 @@
 #include <algorithm>
 #include <sstream>
 #include <vector>
+#include <system_error>
+#include <cerrno>
 #include <sys/stat.h>
 
 #ifdef _MSC_VER
@@ -207,7 +209,6 @@ namespace path
         }
         return StringJoin("/", newParts);
     }
-
 
     /**
      * Returns the absolute path of a file. Essentially this gives the
@@ -435,40 +436,93 @@ std::string FileReadContents(const char* filename, FileReadMethod method)
     }
 }
 
-void MakeDirectory(const std::string & dirName)
+std::string MakeDirectory(const std::string & dirName)
 {
+    if (dirName.empty())
+        SPI_UTIL_THROW_RUNTIME_ERROR("Undefined directory name");
+
     std::string dn = path::convert(dirName);
     if (path::isdir(dn))
-        return;
+        return std::string(); // nothing created
 
     if (path::isfile(dn))
         SPI_UTIL_THROW_RUNTIME_ERROR("'" << dn << "' is a file");
 
 #ifdef _MSC_VER
-    _mkdir(dn.c_str());
+    (void)_mkdir(dn.c_str());
 #else
-    mkdir(dn.c_str(), 0770);
+    (void)mkdir(dn.c_str(), 0770);
 #endif
 
     if (!path::isdir(dn))
         SPI_UTIL_THROW_RUNTIME_ERROR("Cannot create directory '" << dn << "'");
+
+    return dn;
 }
 
-void MakeDirectories(const std::string & dn)
+std::vector<std::string> MakeDirectories(const std::string & dn)
 {
-    std::string dirName = dn;
+    if (dn.empty())
+        SPI_UTIL_THROW_RUNTIME_ERROR("Undefined directory name");
+
+    std::string dirName = path::convert(dn);
     std::vector<std::string> makeLater;
-    while (!path::isdir(dirName))
+    while (!dirName.empty() && !path::isdir(dirName))
     {
         makeLater.push_back(dirName);
-        dirName = path::dirname(dirName);
+        std::string parent = path::dirname(dirName);
+        if (parent == dirName)
+            break;
+        dirName = parent;
     }
+
+    std::vector<std::string> dnsCreated;
     size_t N = makeLater.size();
     for (size_t i = N; i > 0; --i)
     {
-        std::string dirName = makeLater[i - 1];
-        MakeDirectory(dirName);
+        std::string dnToMake = makeLater[i - 1];
+        std::string dnCreated = MakeDirectory(dnToMake);
+        if (!dnCreated.empty())
+            dnsCreated.push_back(dnCreated);
     }
+
+    return dnsCreated;
+}
+
+// removes an empty directory
+// returns the normalised name if it was removed, or an empty string if there was nothing to remove
+// (the name does not exist or is not a directory)
+// reports an error if the directory cannot be removed, for example because it is not empty
+std::string RemoveEmptyDirectory(const std::string& dn)
+{
+    if (dn.empty())
+        SPI_UTIL_THROW_RUNTIME_ERROR("Undefined directory name");
+
+    std::string dirName = path::convert(dn);
+
+    if (path::isfile(dirName))
+        SPI_UTIL_THROW_RUNTIME_ERROR("'" << dirName << "' is a file not a directory");
+
+    if (!path::isdir(dirName))
+        return std::string();
+
+#ifdef _MSC_VER
+    int rc = _rmdir(dirName.c_str());
+#else
+    int rc = rmdir(dirName.c_str());
+#endif
+    int err = rc != 0 ? errno : 0;
+
+    if (rc != 0)
+    {
+        if (!path::isdir(dirName))
+            return std::string(); // someone else removed it first
+
+        SPI_UTIL_THROW_RUNTIME_ERROR("Could not remove directory '" << dirName << "': "
+            << std::generic_category().message(err));
+    }
+
+    return dirName;
 }
 
 DirectoryWalker::DirectoryWalker(

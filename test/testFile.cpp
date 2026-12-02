@@ -95,6 +95,47 @@ static void testCwd(void)
     std::cout << "exe: " << exe << std::endl;
 }
 
+static void testMkdir(void)
+{
+    // TODO: these directories will be created in the current directory
+    // we should change to the test-results directory first if we can
+    std::vector<std::string> toDelete = {
+        spi_util::path::convert("temp1/temp2/temp3"),
+        spi_util::path::convert("temp1/temp2"),
+        spi_util::path::convert("temp1"),
+        spi_util::path::convert("temp4")
+    };
+
+    // in case a previous run left these directories behind
+    for (auto dn : toDelete)
+    {
+        // do not catch errors here
+        // if we can't delete the directory then we would get errors later
+        spi_util::RemoveEmptyDirectory(dn);
+    }
+
+    std::string temp1 = spi_util::MakeDirectory("temp1");
+    std::vector<std::string> temp2_temp3 = spi_util::MakeDirectories("temp1/temp2/temp3");
+    std::vector<std::string> temp4 = spi_util::MakeDirectories("temp4");
+
+    for (auto dn : toDelete)
+    {
+        try
+        {
+            spi_util::RemoveEmptyDirectory(dn);
+        }
+        catch (std::exception& e)
+        {
+            std::cerr << "WARNING in mkdir cleanup: " << e.what() << "\n";
+        }
+    }
+
+    SPI_UTIL_POST_CONDITION(temp1 == toDelete[2]);
+    SPI_UTIL_POST_CONDITION(temp2_temp3.size() == 2);
+    SPI_UTIL_POST_CONDITION(temp2_temp3[0] == toDelete[1]);
+    SPI_UTIL_POST_CONDITION(temp2_temp3[1] == toDelete[0]);
+    SPI_UTIL_POST_CONDITION(temp4[0] == toDelete[3]);
+}
 
 int main(int argc, char* argv[])
 {
@@ -105,7 +146,8 @@ int main(int argc, char* argv[])
                                       "join", testJoin,
                                       "normpath", testNormpath,
                                       "cwd", testCwd,
-                                      (char*)0);
+                                      "mkdir", testMkdir,
+                                      nullptr);
     return errors;
 }
 
