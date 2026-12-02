@@ -441,7 +441,7 @@ bool Object::to_stream(
         {
             for (const auto& name : metaData->FieldNames())
             {
-                combined->SetValue(name, m_meta_data->GetValue(name));
+                combined->SetValue(name, metaData->GetValue(name));
             }
         }
         metaDataStreamed = combined;

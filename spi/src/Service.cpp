@@ -453,6 +453,8 @@ ObjectConstSP Service::object_from_file(const std::string& filename, bool parser
     spi_util::Clock clock;
     clock.Start();
 
+    // keep track of readStart in case we have a very slow read and want to investigate later
+    DateTime readStart = DateTime::Now(); // localtime
     const std::string& data = spi_util::FileReadContents(filename.c_str());
     double readTime = clock.Time();
     size_t size = data.size();
@@ -460,6 +462,7 @@ ObjectConstSP Service::object_from_file(const std::string& filename, bool parser
     MapSP metaData(new Map(""));
     metaData->SetValue("filename", Value(filename));
     metaData->SetValue("filetime", Value(DateTime(timestamp)));
+    metaData->SetValue("readStart", Value(readStart));
     metaData->SetValue("readTime", 1e3 * readTime);
 
     ObjectConstSP obj = object_from_data(data, filename, true, metaData, parserNoThrow);
@@ -489,6 +492,8 @@ ObjectConstSP Service::object_from_url(
     {
         spi_util::Clock clock;
         clock.Start();
+        // keep track of readStart in case we have a very slow read and want to investigate later
+        DateTime readStart = DateTime::Now(); // localtime
         const std::string& contents = read_url(url, timeout, cacheAge);
         double readTime = clock.Time();
         if (contents.empty())
@@ -498,6 +503,7 @@ ObjectConstSP Service::object_from_url(
         MapSP metaData(new Map(""));
         metaData->SetValue("url", url);
         metaData->SetValue("readTime", 1e3 * readTime);
+        metaData->SetValue("readStart", Value(readStart));
 
         return object_from_data(contents, url, true, metaData, parserNoThrow);
     }
