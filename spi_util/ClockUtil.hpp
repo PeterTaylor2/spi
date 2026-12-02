@@ -53,7 +53,7 @@ public:
     /// Call Start() before the block to be timed.
     /// Time() then returns the seconds since the latest Start() and can be called repeatedly.
     /// Time() before any Start() has no meaning.
-    double Time();
+    double Time() const;
 private:
     long long m_start;      // nanoseconds on std::chrono::steady_clock
 };

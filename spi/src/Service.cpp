@@ -432,15 +432,19 @@ ObjectConstSP Service::object_from_file(const std::string& filename, bool parser
     if (formats.size() == 0)
         throw RuntimeError("No registered formats for reading objects");
 
+    spi_util::Clock clock;
+
     // we read the whole file and close it as soon as possible
-    // then we use a stringstream for the actual parsing
     //
     // we read in binary format - a text streamer should have no
     // problem with extra white space
     //
     // we will have written text files in text mode simply so that humans
     // can read the files using notepad on windows (for example)
+    clock.Start();
     double timestamp = spi_util::FileLastUpdateTime(filename);
+    double statTime = clock.Time();
+
     if (m_commonRuntime->use_read_cache)
     {
         ObjectConstSP obj = m_commonRuntime->object_from_read_cache(
@@ -449,12 +453,11 @@ ObjectConstSP Service::object_from_file(const std::string& filename, bool parser
             return obj;
     }
 
-    // use default method for fastest read of a file
-    spi_util::Clock clock;
-    clock.Start();
-
     // keep track of readStart in case we have a very slow read and want to investigate later
-    DateTime readStart = DateTime::Now(); // localtime
+    DateTime readStart = DateTime::Now(true); // universal time
+
+    // use default method for fastest read of a file
+    clock.Start();
     const std::string& data = spi_util::FileReadContents(filename.c_str());
     double readTime = clock.Time();
     size_t size = data.size();
@@ -464,6 +467,7 @@ ObjectConstSP Service::object_from_file(const std::string& filename, bool parser
     metaData->SetValue("filetime", Value(DateTime(timestamp)));
     metaData->SetValue("readStart", Value(readStart));
     metaData->SetValue("readTime", 1e3 * readTime);
+    metaData->SetValue("statTime", 1e3 * statTime);
 
     ObjectConstSP obj = object_from_data(data, filename, true, metaData, parserNoThrow);
 
@@ -493,7 +497,7 @@ ObjectConstSP Service::object_from_url(
         spi_util::Clock clock;
         clock.Start();
         // keep track of readStart in case we have a very slow read and want to investigate later
-        DateTime readStart = DateTime::Now(); // localtime
+        DateTime readStart = DateTime::Now(true); // universal time
         const std::string& contents = read_url(url, timeout, cacheAge);
         double readTime = clock.Time();
         if (contents.empty())

@@ -64,7 +64,7 @@ void Clock::Start()
     m_start = NowNanoseconds();
 }
 
-double Clock::Time()
+double Clock::Time() const
 {
     return (double)(NowNanoseconds() - m_start) / 1e9;
 }
