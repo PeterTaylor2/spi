@@ -48,6 +48,7 @@
 
 #else
 #include <dirent.h>
+#include <fcntl.h>
 #include <unistd.h>
 #include "DateUtil.hpp"
 #endif
@@ -320,24 +321,95 @@ double FileLastUpdateTime(const std::string& fn)
 
 #else
 
+namespace {
+
+    double DaysFromStat(const struct stat& buf)
+    {
+        static const int epoch = YMDToDate(1970, 1, 1);
+#ifdef __APPLE__
+        double seconds = (double)buf.st_mtimespec.tv_sec + buf.st_mtimespec.tv_nsec / 1e9;
+#else
+        double seconds = (double)buf.st_mtim.tv_sec + buf.st_mtim.tv_nsec / 1e9;
+#endif
+        return epoch + seconds / (60 * 60 * 24);
+    }
+
+} // end of anonymous namespace
+
 double FileLastUpdateTime(const std::string& fn)
 {
     struct stat buf;
     if (stat(fn.c_str(), &buf) != 0)
         return 0.0;
 
-    static const int epoch = YMDToDate(1970, 1, 1);
-#ifdef __APPLE__
-    double seconds = (double)buf.st_mtimespec.tv_sec + buf.st_mtimespec.tv_nsec / 1e9;
-#else
-    double seconds = (double)buf.st_mtim.tv_sec + buf.st_mtim.tv_nsec / 1e9;
-#endif
-    return epoch + seconds / (60 * 60 * 24);
+    return DaysFromStat(buf);
 }
 
 #endif
 
 BEGIN_ANONYMOUS_NAMESPACE
+
+// operating system calls only: open, fstat, read, close
+//
+// fstat on the open file gives us the size and (optionally) the last update
+// time without a second look-up of the file by name - on network file systems
+// each look-up by name is a round trip to the server
+
+#ifndef _MSC_VER
+
+std::string FileReadContentsPOSIX(const char* filename, double* lastUpdateTime)
+{
+    int fd = open(filename, O_RDONLY | O_CLOEXEC);
+    if (fd < 0)
+    {
+        SPI_UTIL_THROW_RUNTIME_ERROR("Could not open filename " << filename);
+    }
+
+    std::string contents;
+    try
+    {
+        struct stat buf;
+        if (fstat(fd, &buf) != 0)
+            SPI_UTIL_THROW_RUNTIME_ERROR("Could not get file status for " << filename);
+
+        if (lastUpdateTime)
+            *lastUpdateTime = DaysFromStat(buf);
+
+        size_t size = buf.st_size > 0 ? (size_t)buf.st_size : 0;
+        contents.resize(size);
+        size_t pos = 0;
+        while (true)
+        {
+            if (pos == contents.size())
+            {
+                // file might have grown since we called fstat - keep reading until EOF
+                contents.resize(pos + 4096);
+            }
+
+            ssize_t n = read(fd, &contents[pos], contents.size() - pos);
+            if (n < 0)
+            {
+                if (errno == EINTR)
+                    continue;
+                SPI_UTIL_THROW_RUNTIME_ERROR("Could not read filename " << filename);
+            }
+            if (n == 0)
+                break; // EOF
+
+            pos += (size_t)n;
+        }
+        contents.resize(pos);
+    }
+    catch (...)
+    {
+        close(fd);
+        throw;
+    }
+    close(fd);
+    return contents;
+}
+
+#endif
 
 std::string FileReadContentsC(const char* filename)
 {
@@ -396,20 +468,40 @@ std::string FileReadContentsRdbuf(const char* filename)
 
 END_ANONYMOUS_NAMESPACE
 
-std::string FileReadContents(const char* filename, FileReadMethod method)
+std::string FileReadContents(
+    const char* filename,
+    FileReadMethod method,
+    double* lastUpdateTime)
 {
     SPI_UTIL_PRE_CONDITION(filename);
 
+    if (method == FILE_READ_METHOD_DEFAULT)
+    {
+#ifdef _MSC_VER
+        // various methods were tested in testReadFile.cpp
+        // it appears that C is better for Windows
+        method = FILE_READ_METHOD_C;
+#else
+        method = FILE_READ_METHOD_POSIX;
+#endif
+    }
+
+    if (method == FILE_READ_METHOD_POSIX)
+    {
+#ifdef _MSC_VER
+        SPI_UTIL_THROW_RUNTIME_ERROR("FILE_READ_METHOD_POSIX is not supported on this platform");
+#else
+        return FileReadContentsPOSIX(filename, lastUpdateTime);
+#endif
+    }
+
+    // other methods need a separate look-up for the last update time
+    // on Windows this is cheap since the SMB client caches it
+    if (lastUpdateTime)
+        *lastUpdateTime = FileLastUpdateTime(filename);
+
     switch(method)
     {
-    case FILE_READ_METHOD_DEFAULT:
-// various methods were tested in testReadFile.cpp
-// it appears that C is better for Windows and CPP is better for Linux
-#ifdef _MSC_VER
-        return FileReadContentsC(filename);
-#else
-        return FileReadContentsCPP(filename);
-#endif
     case FILE_READ_METHOD_C:
         return FileReadContentsC(filename);
     case FILE_READ_METHOD_CPP:

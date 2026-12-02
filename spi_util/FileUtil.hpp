@@ -129,7 +129,9 @@ enum FileReadMethod
     /** elegant method using iterators recommended in Effective STL */
     FILE_READ_METHOD_ITERATOR,
     /** uses rdbuf on the C++ stream to convert to stringstream */
-    FILE_READ_METHOD_RDBUF
+    FILE_READ_METHOD_RDBUF,
+    /** uses operating system calls (open/fstat/read) - not available on Windows */
+    FILE_READ_METHOD_POSIX
 };
 
 /**
@@ -138,11 +140,18 @@ enum FileReadMethod
  *
  * You can specify the preferred method - the DEFAULT chooses what we believe
  * to be the fastest for the actual operating system.
+ *
+ * If lastUpdateTime is provided then it is set to the last update time of
+ * the file (same units as FileLastUodateTime). With the POSIX method (the
+ * DEFAULT on Linux) this comes from the open file, which voids a second
+ * look-up of the file by name - on network file systems that saves a round
+ * trip to the server. Otherwise FileLastUpdateTime is called before reading.
  */
 SPI_UTIL_IMPORT
 std::string FileReadContents(
     const char* filename,
-    FileReadMethod method = FILE_READ_METHOD_DEFAULT);
+    FileReadMethod method = FILE_READ_METHOD_DEFAULT,
+    double *lastUpdateTime = nullptr);
 
 /**
  * Directory contains the contents of a directory.
