@@ -109,7 +109,7 @@ namespace path
 } // end of namespace path
 
 /**
- * Returns the last update time for a file.
+ * Returns the last update time for a file in universal time.
  *
  * The integer component matches the date serial number used within DateUtil.hpp
  *

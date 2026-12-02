@@ -39,6 +39,8 @@
 #include <direct.h>
 #define stat _stat
 
+#define WIN32_LEAN_AND_MEAN
+
 #include <windows.h>
 #include <tchar.h>
 #include <stdio.h>
@@ -292,7 +294,7 @@ namespace path
 } // end of namespace path
 
 /**
- * Returns the last update time for a file.
+ * Returns the last update time for a file in universal time.
  *
  * The integer component matches the date serial number used within DateUtil.hpp
  *
@@ -300,33 +302,20 @@ namespace path
  */
 #ifdef _MSC_VER
 
-static double DaysFromFileTime(const FILETIME* ft)
+static double DaysFromFileTime(const FILETIME& ft)
 {
-    // FILETIME is a struct consisting of a pair of 32-bit integers
-    // we can cast to 64-bit integer and do some maths upon it
-    __int64 value = *((const __int64*)ft);
-
-    // value is number of 100 nano-second intervals since 1.1.1601
-    // hence we don't need to convert the date component (it has the same base)
-    double seconds = (double)value / 1e7;
-    double days    = seconds / (60 * 60 * 24);
-
-    return days;
+    ULARGE_INTEGER value;
+    value.LowPart = ft.dwLowDateTime;
+    value.HighPart = ft.dwHighDateTime;
+    return (double)value.QuadPart / 1e7 / (60 * 60 * 24);   // 100 ns ticks since 1601-01-01
 }
 
 double FileLastUpdateTime(const std::string& fn)
 {
-    HANDLE h;
-    WIN32_FIND_DATA data;
-
-    h = FindFirstFile(fn.c_str(), &data);
-
-    if (h == INVALID_HANDLE_VALUE)
+    WIN32_FILE_ATTRIBUTE_DATA data;
+    if (!GetFileAttributesExA(fn.c_str(), GetFileExInfoStandard, &data))
         return 0.0; // as promised
-
-    FindClose(h);
-
-    return DaysFromFileTime(&data.ftLastWriteTime);
+    return DaysFromFileTime(data.ftLastWriteTime);
 }
 
 #else
@@ -337,15 +326,13 @@ double FileLastUpdateTime(const std::string& fn)
     if (stat(fn.c_str(), &buf) != 0)
         return 0.0;
 
-    struct tm tm;
-    gmtime_r(&buf.st_mtime, &tm);
-
-    int date = YMDToDate(tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday);
-    double seconds = (tm.tm_hour * 60 + tm.tm_min) * 60 + tm.tm_sec;
-
-    double time = date + seconds / (60 * 60 * 24);
-
-    return time;
+    static const int epoch = YMDToDate(1970, 1, 1);
+#ifdef __APPLE__
+    double seconds = (double)buf.st_mtimespec.tv_sec + buf.st_mtimespec.tv_nsec / 1e9;
+#else
+    double seconds = (double)buf.st_mtim.tv_sec + buf.st_mtim.tv_nsec / 1e9;
+#endif
+    return epoch + seconds / (60 * 60 * 24);
 }
 
 #endif
