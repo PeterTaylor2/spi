@@ -22,97 +22,6 @@
 #include "ClockUtil.hpp"
 #include "StringUtil.hpp"
 
-#include <iostream>
-
-#ifdef _MSC_VER
-
-#define WIN32_LEAN_AND_MEAN
-#include <windows.h>
-
-// Windows implementation
-
-SPI_UTIL_NAMESPACE
-
-void Sleep(int ms)
-{
-    ::Sleep(ms);
-}
-
-double Clock::g_scaling = 0.0;
-
-Clock::Clock()
-:
-m_start(0)
-{}
-
-void Clock::Start()
-{
-    if (g_scaling == 0.0)
-    {
-        LARGE_INTEGER frequency;
-        QueryPerformanceFrequency(&frequency);
-        g_scaling = (double)(frequency.QuadPart);
-    }
-    LARGE_INTEGER startTime;
-    QueryPerformanceCounter(&startTime);
-    m_start = (double)(startTime.QuadPart);
-}
-
-double Clock::Time()
-{
-    LARGE_INTEGER endTime;
-    QueryPerformanceCounter(&endTime);
-    double elapsed = (double)(endTime.QuadPart) - m_start;
-    return elapsed / g_scaling;
-}
-
-SPI_UTIL_END_NAMESPACE
-
-#else
-
-#include <time.h>
-#include <unistd.h>
-
-SPI_UTIL_NAMESPACE
-
-void Sleep(int ms)
-{
-    usleep(ms * 1000);
-}
-
-double Clock::g_scaling = 1.0;
-
-Clock::Clock()
-:
-m_start(0)
-{}
-
-static double posix_accurate_clock_time()
-{
-    struct timespec spec;
-    clock_gettime(CLOCK_REALTIME, &spec);
-
-    double clock_time = (double)spec.tv_sec + (double)spec.tv_nsec/1e9;
-    return clock_time;
-}
-
-void Clock::Start()
-{
-    m_start = posix_accurate_clock_time();
-}
-
-double Clock::Time()
-{
-    double elapsed = posix_accurate_clock_time() - m_start;
-    return elapsed / g_scaling;
-}
-
-SPI_UTIL_END_NAMESPACE
-
-#endif
-
-
-// non-platform specific code
 #include "Utils.hpp"
 
 #include <fstream>
@@ -120,11 +29,45 @@ SPI_UTIL_END_NAMESPACE
 #include <string>
 #include <vector>
 
+#include <iostream>
+#include <chrono>
+#include <thread>
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 SPI_UTIL_NAMESPACE
+
+namespace
+{
+    long long NowNanoseconds()
+    {
+        return std::chrono::duration_cast<std::chrono::nanoseconds>(
+            std::chrono::steady_clock::now().time_since_epoch()).count();
+    }
+}
+
+void Sleep(int ms)
+{
+    std::this_thread::sleep_for(std::chrono::milliseconds(ms));
+}
+
+Clock::Clock()
+    :
+    m_start(0)
+{
+}
+
+void Clock::Start()
+{
+    m_start = NowNanoseconds();
+}
+
+double Clock::Time()
+{
+    return (double)(NowNanoseconds() - m_start) / 1e9;
+}
 
 namespace {
 

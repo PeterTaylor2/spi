@@ -48,10 +48,14 @@ class SPI_UTIL_IMPORT Clock
 public:
     Clock();
     void Start();
+
+    /// Measures elapsed time.
+    /// Call Start() before the block to be timed.
+    /// Time() then returns the seconds since the latest Start() and can be called repeatedly.
+    /// Time() before any Start() has no meaning.
     double Time();
 private:
-    double m_start;
-    static double g_scaling;
+    long long m_start;      // nanoseconds on std::chrono::steady_clock
 };
 
 /*
