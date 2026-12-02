@@ -68,12 +68,6 @@ static void testNormpath(void)
     ffn = spi_util::path::normpath("../hello/brave/new/./world");
     SPI_UTIL_POST_CONDITION(ffn == "../hello/brave/new/world");
 
-    ffn = spi_util::path::normpath("../hello/brave/new/./world");
-    SPI_UTIL_POST_CONDITION(ffn == "../hello/brave/new/world");
-
-    ffn = spi_util::path::normpath("../hello/../brave/new/./world");
-    SPI_UTIL_POST_CONDITION(ffn == "../brave/new/world");
-
     ffn = spi_util::path::normpath("../hello/../hello/brave/new/./world");
     SPI_UTIL_POST_CONDITION(ffn == "../hello/brave/new/world");
 
@@ -134,6 +128,7 @@ static void testMkdir(void)
     SPI_UTIL_POST_CONDITION(temp2_temp3.size() == 2);
     SPI_UTIL_POST_CONDITION(temp2_temp3[0] == toDelete[1]);
     SPI_UTIL_POST_CONDITION(temp2_temp3[1] == toDelete[0]);
+    SPI_UTIL_POST_CONDITION(temp4.size() == 1);
     SPI_UTIL_POST_CONDITION(temp4[0] == toDelete[3]);
 }
 
