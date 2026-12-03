@@ -432,7 +432,12 @@ ObjectConstSP Service::object_from_file(const std::string& filename, bool parser
     if (formats.size() == 0)
         throw RuntimeError("No registered formats for reading objects");
 
+    // keep track of readStart in case we have a very slow read and want to investigate later
+    DateTime readStart = DateTime::Now(true); // universal time
+
+    // readTime covers getting the file time as well as reading the file
     spi_util::Clock clock;
+    clock.Start();
 
     // we read the whole file and close it as soon as possible
     //
@@ -441,24 +446,24 @@ ObjectConstSP Service::object_from_file(const std::string& filename, bool parser
     //
     // we will have written text files in text mode simply so that humans
     // can read the files using notepad on windows (for example)
-    clock.Start();
-    double timestamp = spi_util::FileLastUpdateTime(filename);
-    double statTime = clock.Time();
-
+    double timestamp = 0.0;
+    std::string data;
     if (m_commonRuntime->use_read_cache)
     {
+        timestamp = spi_util::FileLastUpdateTime(filename);
         ObjectConstSP obj = m_commonRuntime->object_from_read_cache(
             filename, timestamp);
         if (obj)
             return obj;
+
+        data = spi_util::FileReadContents(filename.c_str());
+    }
+    else
+    {
+        data = spi_util::FileReadContents(filename.c_str(),
+            spi_util::FILE_READ_METHOD_DEFAULT, &timestamp);
     }
 
-    // keep track of readStart in case we have a very slow read and want to investigate later
-    DateTime readStart = DateTime::Now(true); // universal time
-
-    // use default method for fastest read of a file
-    clock.Start();
-    const std::string& data = spi_util::FileReadContents(filename.c_str());
     double readTime = clock.Time();
     size_t size = data.size();
 
@@ -467,7 +472,6 @@ ObjectConstSP Service::object_from_file(const std::string& filename, bool parser
     metaData->SetValue("filetime", Value(DateTime(timestamp)));
     metaData->SetValue("readStart", Value(readStart));
     metaData->SetValue("readTime", 1e3 * readTime);
-    metaData->SetValue("statTime", 1e3 * statTime);
 
     ObjectConstSP obj = object_from_data(data, filename, true, metaData, parserNoThrow);
 
