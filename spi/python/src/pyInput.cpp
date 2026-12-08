@@ -42,62 +42,75 @@ SPI_BEGIN_NAMESPACE
 
 using spi_util::IntegerCast;
 
+namespace {
+
+    /**
+     * Converts from PyObject to vector, applying toScalar to each element.
+     *
+     * PySequence_Fast always returns a list or a tuple, so the elements are
+     * fetched as borrowed references in both builds:
+     *   - full API:    PySequence_Fast_GET_ITEM (macro, borrowed)
+     *   - limited API: PyList_GetItem / PyTuple_GetItem (stable ABI, borrowed)
+     *
+     * Do NOT use PySequence_GetItem here - it returns a new reference, which
+     * leaked one reference per element in the previous limited-API code.
+     */
+    template <typename T, typename F>
+    std::vector<T> pyoToVectorImpl(PyObject* pyo, F toScalar)
+    {
+        PyObjectSP pyoArray = pyoShare(
+            PySequence_Fast(pyo, "Not a sequence"));
+        if (!pyoArray)
+            throw PyException();
+
+        PyObject* seq = pyoArray.get();
+
+#ifdef Py_LIMITED_API
+        const bool isList = PyList_Check(seq) != 0;
+        Py_ssize_t size = isList ? PyList_Size(seq) : PyTuple_Size(seq);
+        if (size < 0)
+            throw PyException();
+#else
+        Py_ssize_t size = PySequence_Fast_GET_SIZE(seq);
+#endif
+
+        std::vector<T> out;
+        out.reserve(static_cast<size_t>(size));
+        for (Py_ssize_t i = 0; i < size; ++i)
+        {
+#ifdef Py_LIMITED_API
+            PyObject* item = isList ? PyList_GetItem(seq, i) : PyTuple_GetItem(seq, i);
+            if (!item)
+                throw PyException();
+#else
+            PyObject* item = PySequence_Fast_GET_ITEM(seq, i);
+#endif
+            out.push_back(toScalar(item));
+        }
+        return out;
+    }
+
+} // anonymous namespace
+
 /**
  * Converts from PyObject to vector.
  */
 template <typename T>
 std::vector<T> pyoToVector(
     PyObject* pyo,
-    T (*ToScalar)(PyObject*))
+    T(*ToScalar)(PyObject*))
 {
-    PyObjectSP pyoArray = pyoShare(
-        PySequence_Fast(pyo, "Not a sequence"));
-    if (!pyoArray)
-        throw PyException();
-#ifdef Py_LIMITED_API
-    Py_ssize_t size = PySequence_Size(pyoArray.get());
-#else
-    Py_ssize_t size = PySequence_Fast_GET_SIZE(pyoArray.get());
-#endif
-    std::vector<T> out;
-    for (Py_ssize_t i = 0; i < size; ++i)
-    {
-#ifdef Py_LIMITED_API
-        PyObject* item = PySequence_GetItem(pyoArray.get(), i);
-#else
-        PyObject* item = PySequence_Fast_GET_ITEM(pyoArray.get(), i);
-#endif
-        out.push_back(ToScalar(item));
-    }
-    return out;
+    return pyoToVectorImpl<T>(pyo, ToScalar);
 }
 
 template <typename T>
 std::vector<T> pyoToVector(
     PyObject* pyo,
     ObjectType* ot,
-    T (*ToScalar)(PyObject*, ObjectType*))
+    T(*ToScalar)(PyObject*, ObjectType*))
 {
-    PyObjectSP pyoArray = pyoShare(
-        PySequence_Fast(pyo, "Not a sequence"));
-    if (!pyoArray)
-        throw PyException();
-#ifdef Py_LIMITED_API
-    Py_ssize_t size = PySequence_Size(pyoArray.get());
-#else
-    Py_ssize_t size = PySequence_Fast_GET_SIZE(pyoArray.get());
-#endif
-    std::vector<T> out;
-    for (Py_ssize_t i = 0; i < size; ++i)
-    {
-#ifdef Py_LIMITED_API
-        PyObject* item = PySequence_GetItem(pyoArray.get(), i);
-#else
-        PyObject* item = PySequence_Fast_GET_ITEM(pyoArray.get(), i);
-#endif
-        out.push_back(ToScalar(item, ot));
-    }
-    return out;
+    return pyoToVectorImpl<T>(pyo,
+        [ot, ToScalar](PyObject* item) { return ToScalar(item, ot); });
 }
 
 /**
@@ -115,7 +128,7 @@ bool pyoToBool(PyObject* pyo)
         return (PyInt_AS_LONG(pyo)) != 0;
 
     PyErr_Format(PyExc_TypeError, "Cannot convert %s to bool",
-                 pyo_typename(pyo).c_str());
+        pyo_typename(pyo).c_str());
     throw PyException();
 }
 
@@ -350,6 +363,7 @@ char pyoToChar(PyObject* pyo)
     {
         PyErr_Format(PyExc_TypeError, "%s: '%s' must be of size 1",
             __FUNCTION__, str.c_str());
+        throw PyException();
     }
 
     return str[0];
@@ -376,15 +390,15 @@ Date pyoToDate(PyObject* pyo)
     {
         long ymd = PyInt_AS_LONG(pyo);
 
-        long year  = ymd / 10000;
+        long year = ymd / 10000;
         long month = ymd / 100 % 100;
-        long day   = ymd % 100;
+        long day = ymd % 100;
 
         return Date(year, month, day);
     }
 
     PyErr_Format(PyExc_TypeError, "%s: Cannot convert %s to Date",
-                 __FUNCTION__, pyo_typename(pyo).c_str());
+        __FUNCTION__, pyo_typename(pyo).c_str());
     throw PyException();
 }
 
@@ -409,7 +423,7 @@ ObjectConstSP pyoToObject(PyObject* pyo, ObjectType* ot)
     if (PyObject_TypeCheck(pyo, SpiPyObjectType()))
     {
         ObjectConstSP obj = spiPyObjectGetObject((SpiPyObject*)pyo);
- 
+
         if (!ot)
         {
             // no type checking required
@@ -424,7 +438,7 @@ ObjectConstSP pyoToObject(PyObject* pyo, ObjectType* ot)
     const std::string srcName = pyo_typename(pyo);
     const char* dstName = ot ? ot->get_class_name() : "Object";
     PyErr_Format(PyExc_TypeError, "Cannot convert %s to %s",
-                 srcName.c_str(), dstName);
+        srcName.c_str(), dstName);
     throw PyException();
 }
 
