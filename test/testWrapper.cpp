@@ -39,6 +39,8 @@ static void testWrapperObjectStream(void)
         std::cout << d2->to_string() << "\n" << std::endl;
         std::cout << mdo->to_string() << "\n" << std::endl;
     }
+
+    testlib::test_shutdown();
 }
 
 int main(int argc, char* argv[])

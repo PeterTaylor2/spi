@@ -55,6 +55,8 @@ static void testCompoundObjectStream(void)
     testlib::DataConstSP d4 = testlib::Data::from_file("data2.bin");
     std::cout << "More binary serialization testing" << std::endl;
     std::cout << d4->to_string() << std::endl;
+
+    testlib::test_shutdown();
 }
 
 int main(int argc, char* argv[])

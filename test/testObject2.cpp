@@ -88,6 +88,8 @@ static void testCompoundObjectStream(void)
 
     d2->to_stream(oss2);
     std::cout << oss2.str() << std::endl;
+
+    testlib::test_shutdown();
 }
 
 int main(int argc, char* argv[])
