@@ -36,14 +36,6 @@
 
 SPI_BEGIN_NAMESPACE
 
-/**
- * Shares a newly allocated PyObject but does not increase the reference
- * count.
- *
- * The idea is that you call this function after you have created PyObject,
- * and if you need to return it from the function as PyObject* then you
- * call the related function PyObjectRelease.
- */
 PyObjectSP pyoShare(PyObject* pyo, bool add_ref)
 {
     if (!pyo)
@@ -52,15 +44,6 @@ PyObjectSP pyoShare(PyObject* pyo, bool add_ref)
     return PyObjectSP(pyo, add_ref);
 }
 
-/**
- * Returns the underlying PyObject from the shared pointer, and increases the
- * reference count of the PyObject.
- *
- * The PyObject remains inside the PyObjectSP, and when that goes out of
- * scope the PyObject is therefore not automatically deleted.
- *
- * See also PyObjectShare.
- */
 PyObject* pyoRelease(const PyObjectSP& pyosp)
 {
     PyObject* pyo = pyosp.get();

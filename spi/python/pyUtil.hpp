@@ -60,31 +60,44 @@ inline void intrusive_ptr_release(PyObject* p)
 SPI_BEGIN_NAMESPACE
 
 /**
- * Shares a newly allocated PyObject but does not increase the reference
- * count.
+ * Wraps a PyObject* in a PyObjectSP.
  *
- * The idea is that you call this function after you have created PyObject,
- * and if you need to return it from the function as PyObject* then you
- * call the related function PyObjectRelease.
+ * add_ref = false (the default): the PyObjectSP adopts a *new* reference,
+ * i.e. the result of a Python C API call that hands you a reference you own
+ * (PyObject_GetAttr, PySequence_GetItem, PyNumber_Float, PySequence_Fast
+ * etc). The reference count is not incremented, and the PyObjectSP does the
+ * Py_DECREF when the last copy goes out of scope. This is the common case,
+ * which is why the default differs from a normal intrusive_ptr.
  *
- * add_ref should be false when you use pyoShare to wrap a newly created
- * PyObject - this is our most common use case hence the default value
- * is add_ref = false (contrary to normal behaviour for a shared pointer).
+ * add_ref = true: use this for a *borrowed* reference (PyList_GetItem,
+ * PyTuple_GetItem, PySequence_Fast_GET_ITEM etc, or a PyObject* that you
+ * were passed), so that the PyObjectSP gets a reference of its own.
  *
- * add_ref should be true when you use pyoShare to wrap an existing
- * PyObject.
+ * Returns an empty PyObjectSP if pyo is NULL. For a Python API call that
+ * normally means an exception is set, so the caller should check and throw
+ * PyException.
+ *
+ * Do not construct a PyObjectSP directly from a raw pointer: the
+ * intrusive_ptr constructor defaults to add_ref = true, which leaks a
+ * reference when applied to a new reference.
+ *
+ * To return the object to Python as a PyObject* use pyoRelease.
  */
 SPI_PY_IMPORT
 PyObjectSP pyoShare(PyObject* pyo, bool add_ref = false);
 
 /**
- * Returns the underlying PyObject from the shared pointer, and increases the
- * reference count of the PyObject.
+ * Returns the underlying PyObject* as a *new* reference: the reference count
+ * is incremented and the caller owns that extra reference. Use it to return
+ * the object to Python, or to pass it to an API that steals a reference
+ * (PyTuple_SetItem, PyList_SetItem).
  *
- * The PyObject remains inside the PyObjectSP, and when that goes out of
- * scope the PyObject is therefore not automatically deleted.
+ * The PyObjectSP keeps its own reference and drops it as normal when it goes
+ * out of scope, so the caller's reference is what keeps the object alive.
  *
- * See also PyObjectShare.
+ * Returns NULL (incrementing nothing) if the PyObjectSP is empty.
+ *
+ * See also pyoShare.
  */
 PyObject* pyoRelease(const PyObjectSP& pyo);
 

@@ -68,8 +68,9 @@ PyObjectSP pyObjectMapToDict(
 {
     spi::MapSP m = objectMap->ExportMap();
 
-    PyObject* dict = PyDict_New();
-    PyObjectSP output(dict);
+    PyObjectSP output = pyoShare(PyDict_New());
+    if (!output)
+        throw PyException();
 
     const std::vector<std::string>& fieldNames = m->FieldNames();
     for (auto iter = fieldNames.begin(); iter != fieldNames.end(); ++iter)
@@ -77,23 +78,26 @@ PyObjectSP pyObjectMapToDict(
         const std::string& name = *iter;
         Value value = valueToObject.ResolveObject(m->GetValue(name));
 
-        PyObject* pyo = pyoFromValue(value);
+        PyObjectSP pyo = pyoShare(pyoFromValue(value));
+        if (!pyo)
+            throw PyException();
 
-        PyDict_SetItemString(dict, name.c_str(), pyo);
-        PYO_DECREF(pyo);
+        if (PyDict_SetItemString(output.get(), name.c_str(), pyo.get()) < 0)
+            throw PyException();
     }
 
     return output;
 }
 
+// for this routine to work we must not only provide to_dict method in the class
+// but also to have registered the Python class with SPI
 void pyObjectToMap(PyObject* self, IObjectMap* objectMap, bool publicOnly)
 {
-    // for this routine to work we must not only provide to_dict method in the class
-    // but also to have registered the Python class with SPI
-
-    ObjectTypeSP objectType = PythonService::FindRegisteredPythonClass(self->ob_type);
-
     PyInterpreterLock lock;
+
+    ObjectTypeSP objectType =
+        PythonService::FindRegisteredPythonClass(Py_TYPE(self));
+
     PyObjectSP the_method = spi::pyoShare(PyObject_GetAttrString(self, "to_dict"));
     if (!the_method)
         spi::pyPythonExceptionHandler();
@@ -102,12 +106,12 @@ void pyObjectToMap(PyObject* self, IObjectMap* objectMap, bool publicOnly)
     input_values.push_back(spi::Value(publicOnly));
     PyObjectSP method_args = pyTupleFromValueVector(input_values);
 
-    PyObject* pyo_output = PyObject_CallObject(the_method.get(), method_args.get());
+    PyObjectSP pyo_output = spi::pyoShare(
+        PyObject_CallObject(the_method.get(), method_args.get()));
     if (!pyo_output)
         spi::pyPythonExceptionHandler();
-    PyObjectSP pyo_output_sp = spi::pyoShare(pyo_output);
-    objectMap->SetClassName(objectType->get_class_name());
-    spi::pyDictToObjectMap(pyo_output, objectMap);
-}
 
+    objectMap->SetClassName(objectType->get_class_name());
+    spi::pyDictToObjectMap(pyo_output.get(), objectMap);
+}
 SPI_END_NAMESPACE

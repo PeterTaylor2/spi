@@ -316,8 +316,8 @@ void investigate_null_object(PyObject* pyo)
         Py_ssize_t nbItems = PySequence_Size(dir.get());
         for (Py_ssize_t i = 0; i < nbItems; ++i)
         {
-            PyObjectSP name(PySequence_GetItem(dir.get(), i));
-            PyObjectSP value(PyObject_GetAttr(pyo, name.get()));
+            PyObjectSP name = spi::pyoShare(PySequence_GetItem(dir.get(), i));
+            PyObjectSP value = spi::pyoShare(PyObject_GetAttr(pyo, name.get()));
             std::string sname = spi::pyoToString(name.get());
             int is_method = PyMethod_Check(value.get());
             printf("dir: %s = %s (%d)\n", sname.c_str(), spi::pyo_typename(value.get()).c_str(),
