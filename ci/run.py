@@ -178,10 +178,12 @@ def main():
         test_env['http_proxy'] = proxy
         test_env['no_proxy'] = ''
 
+        test_errors = False
         for source in sorted((ROOT / 'test').glob('test*.cpp')):
             if not run(source.stem + '-build',
                    [make, '-j1', '-C', 'test', 'run', 'NAME=' + source.stem], 120, env=test_env):
-                return 1
+                test_errors = True
+        if test_errors: return 1
 
     if not run('python-smoke', [sys.executable, str(ROOT / 'ci/python_smoke.py'),
                                 '--root', str(ROOT), '--abi', abi, '--python-tag', tag], 60):
