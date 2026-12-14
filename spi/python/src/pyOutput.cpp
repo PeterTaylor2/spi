@@ -216,6 +216,9 @@ PyObject* pyoFromDateArray(const std::vector<Date>& values)
  */
 PyObject* pyoFromDateTime(DateTime value)
 {
+    if (!value)
+        Py_RETURN_NONE;
+
     int year, month, day;
     int hours, minutes, seconds;
 

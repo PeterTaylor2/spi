@@ -122,14 +122,6 @@ char pyoToChar(PyObject* pyo);
 std::vector<char> pyoToCharVector(PyObject* pyo);
 
 /**
- * Converts from PyObject to Date.
- *
- * Accepts datetime.date as input, and also integers of the format YYYYMMDD.
- */
-Date pyoToDate(PyObject* pyo);
-std::vector<Date> pyoToDateVector(PyObject* pyo);
-
-/**
  * Converts from PyObject to ObjectSP.
  *
  * We provide the object type so that we can validate that we have the correct

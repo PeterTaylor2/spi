@@ -375,39 +375,6 @@ std::vector<char> pyoToCharVector(PyObject* pyo)
 }
 
 /**
- * Converts from PyObject to Date.
- *
- * Accepts datetime.date as input, and also integers of the format YYYYMMDD.
- */
-Date pyoToDate(PyObject* pyo)
-{
-    if (pyIsDate(pyo))
-    {
-        return pyToDate(pyo);
-    }
-
-    if (PyInt_Check(pyo))
-    {
-        long ymd = PyInt_AS_LONG(pyo);
-
-        long year = ymd / 10000;
-        long month = ymd / 100 % 100;
-        long day = ymd % 100;
-
-        return Date(year, month, day);
-    }
-
-    PyErr_Format(PyExc_TypeError, "%s: Cannot convert %s to Date",
-        __FUNCTION__, pyo_typename(pyo).c_str());
-    throw PyException();
-}
-
-std::vector<Date> pyoToDateVector(PyObject* pyo)
-{
-    return pyoToVector<Date>(pyo, pyoToDate);
-}
-
-/**
  * Converts from PyObject to ObjectSP.
  *
  * We provide the object type so that we can validate that we have the correct
