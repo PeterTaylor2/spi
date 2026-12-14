@@ -83,3 +83,18 @@ test/lib/test-inner.guid
 test/config/test-config.guid
 test/dll/test-dll.guid
 
+# visual studio related - not needed for non-windows builds
+
+spi_util/lib/spi-util-lib.guid
+lib/spi-lib.guid
+code-generators/all-code-generators.guid
+code-generators/spc/spc-exe.guid
+code-generators/spcl/spcl-exe.guid
+code-generators/spcl/types/types-config.guid
+code-generators/spcs/spcs-exe.guid
+code-generators/spdoc/spdoc-config.guid
+code-generators/spgtools/spgtools.guid
+code-generators/sppy/sppy-exe.guid
+code-generators/sptex/sptex-exe.guid
+code-generators/spxl/spxl-exe.guid
+

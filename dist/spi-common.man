@@ -7,7 +7,9 @@ makefiles/build/dll.mk
 makefiles/build/exe.mk
 makefiles/build/importlib.mk
 makefiles/build/redist.mk
+makefiles/build/build_dirs.mk
 makefiles/version.mk
+makefiles/wsl-copy.mk
 makefiles/spi/spcl.mk
 makefiles/spi/spc.mk
 makefiles/spi/spcs.mk

@@ -3,6 +3,7 @@
 lib/Makefile
 spi_util/lib/Makefile
 code-generators/Makefile
+code-generators/check-options.py
 
 # source code and makefiles
 
@@ -41,26 +42,8 @@ code-generators/sppy/src/*.[ch]pp
 
 code-generators/sptex/src/*.[ch]pp
 code-generators/sptex/Makefile
+doc/spidoc.tex
 
 code-generators/spxl/Makefile
 code-generators/spxl/src/*.[ch]pp
-
-# probably not needed
-code-generators/spgtools/src/lex/*.lex
-code-generators/spgtools/src/lex/Makefile
-
-# visual studio related - not needed for non-windows builds
-
-spi_util/lib/spi-util-lib.guid
-lib/spi-lib.guid
-code-generators/all-code-generators.guid
-code-generators/spc/spc-exe.guid
-code-generators/spcl/spcl-exe.guid
-code-generators/spcl/types/types-config.guid
-code-generators/spcs/spcs-exe.guid
-code-generators/spdoc/spdoc-config.guid
-code-generators/spgtools/spgtools.guid
-code-generators/sppy/sppy-exe.guid
-code-generators/sptex/sptex-exe.guid
-code-generators/spxl/spxl-exe.guid
 
