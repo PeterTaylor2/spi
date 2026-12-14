@@ -43,5 +43,5 @@ int main(int argc, char* argv[])
 {
     return spi_util::TestRunner(argc, argv,
                       "SimpleObjectStream", testSimpleObjectStream,
-                      0);
+                      nullptr);
 }

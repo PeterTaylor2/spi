@@ -29,5 +29,5 @@ int main(int argc, char* argv[])
 {
     return spi_util::TestRunner(argc, argv,
                                 "Matrix", testMatrix,
-                                0);
+                                nullptr);
 }

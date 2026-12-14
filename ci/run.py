@@ -42,7 +42,6 @@ def configuration(python_tag):
             cygwin = ROOT / 'makefiles/cygwin64/bin'
             os.environ['PATH'] = str(cygwin) + os.pathsep + os.environ['PATH']
             make = str(cygwin / 'make.exe')
-            args.append("COMPILER=msvc17")
             args.append("G_NO_MAKE_XLADDIN=1")
             with contextlib.redirect_stdout(output):
                 args += vsVersions.get_contents()

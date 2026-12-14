@@ -99,7 +99,7 @@ int main(int argc, char* argv[])
     return spi_util::TestRunner(argc, argv,
         "Fetch", testFetch,
         "FetchMissing", testFetchMissing,
-        0);
+        nullptr);
 }
 
 #else

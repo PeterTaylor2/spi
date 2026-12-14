@@ -33,5 +33,5 @@ int main(int argc, char* argv[])
 {
     return spi_util::TestRunner(argc, argv,
                       "StringType", testStringType,
-                      0);
+                      nullptr);
 }

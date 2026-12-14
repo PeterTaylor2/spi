@@ -170,12 +170,15 @@ def get_contents():
                 indexCompilerRootDir["VS"+cv] = location
 
     kitsVersion = getKitsVersion() 
+    win32_compiler = None
     for compiler in ["VS17", "VS18"]:
         try:
             rootDir = indexCompilerRootDir.get(compiler, None)
             if rootDir is None:
                 print("compiler %s not installed" % compiler)
                 continue
+            if win32_compiler is None:
+                win32_compiler = compiler.replace("VS", "msvc")
             print(compiler, "installed in", rootDir)
             packageType = os.path.basename(rootDir)
             # the makefiles have a hard-coded path for the compiler
@@ -192,6 +195,10 @@ def get_contents():
             contents.append("G_%s_REDIST_VERSION=%s" % (compiler, redistVersion))
         except Exception as e:
             print("WARNING:", str(e))
+    if win32_compiler is not None:
+        contents.append("")
+        contents.append("WIN32_COMPILER=%s" % win32_compiler)
+        contents.append("G_WIN32_COMPILER=%s" % win32_compiler)
     return contents
 
 def main():
