@@ -532,6 +532,124 @@ static PyObject* spi_py_object_as_value(SpiPyObject* self)
     }
 }
 
+namespace
+{
+    // we use anonymous namespace for helper functions that are not slot functions
+
+    // Returns the simple value of pyo, or null if pyo does not have
+    // a simple value equivalent
+    static PyObjectSP simpleValue(PyObject* pyo)
+    {
+        if (!PyObject_TypeCheck(pyo, SpiPyObjectType()))
+            return PyObjectSP();
+
+        const spi::Object* obj = ((SpiPyObject*)pyo)->obj;
+        if (!obj)
+            return PyObjectSP();
+
+        spi::Value value;
+        try
+        {
+            value = obj->as_value();
+        }
+        catch (...)
+        {
+            PyErr_Clear();          // in case anything set a Python error on the way
+            return PyObjectSP();    // treat as no simple value
+        }
+
+        switch (value.getType())
+        {
+        case spi::Value::CHAR:
+        case spi::Value::SHORT_STRING:
+        case spi::Value::STRING:
+        case spi::Value::INT:
+        case spi::Value::DOUBLE:
+        case spi::Value::BOOL:
+        case spi::Value::DATE:
+        case spi::Value::DATETIME:
+            // it would be a fairly catastrophic error for pyoFromValue to throw
+            return spi::pyoShare(spi::pyoFromValue(value));
+        default:
+            return PyObjectSP();
+        }
+    }
+
+} // end of anonymous namespace
+
+static PyObject* spi_py_object_richcompare(PyObject* self, PyObject* other, int op)
+{
+    try
+    {
+        // self is always a SpiPyObject, but other may be anything
+        PyObjectSP lhs = simpleValue(self);
+        if (!lhs.get())
+            Py_RETURN_NOTIMPLEMENTED;
+
+        if (PyObject_TypeCheck(other, SpiPyObjectType()))
+        {
+            PyObjectSP rhs = simpleValue(other);
+            if (!rhs.get())
+                Py_RETURN_NOTIMPLEMENTED;
+
+            return PyObject_RichCompare(lhs.get(), rhs.get(), op);
+        }
+
+        return PyObject_RichCompare(lhs.get(), other, op);
+    }
+    catch (spi::PyException&)
+    {
+        return NULL;
+    }
+    catch (std::exception& e)
+    {
+        return spi::pyExceptionHandler(e.what());
+    }
+}
+
+static Py_hash_t spi_py_object_hash(PyObject* self)
+{
+    try
+    {
+        PyObjectSP value = simpleValue(self);
+        if (value.get())
+            return PyObject_Hash(value.get());   // equal values must hash equally
+
+        // no simple value: hash by identity, as object does
+        hashfunc identity = (hashfunc)PyType_GetSlot(&PyBaseObject_Type, Py_tp_hash);
+        return identity(self);
+    }
+    catch (spi::PyException&)
+    {
+        return -1;
+    }
+    catch (std::exception& e)
+    {
+        spi::pyExceptionHandler(e.what());
+        return -1;
+    }
+}
+
+static PyObject* spi_py_object_str(PyObject* self)
+{
+    try
+    {
+        PyObjectSP value = simpleValue(self);
+        if (value.get())
+            return PyObject_Str(value.get());
+
+        return PyObject_Repr(self);
+    }
+    catch (spi::PyException&)
+    {
+        return NULL;
+    }
+    catch (std::exception& e)
+    {
+        return spi::pyExceptionHandler(e.what());
+    }
+}
+
 PyTypeObject* SpiPyObjectType()
 {
     static PyTypeObject* typeObject = NULL;
@@ -611,6 +729,9 @@ PyTypeObject* SpiPyObjectType()
         true,
         nullptr, // docString
         nullptr, // baseClassName
+        Py_tp_richcompare, (void*)spi_py_object_richcompare,
+        Py_tp_hash, (void*)spi_py_object_hash,
+        Py_tp_str, (void*)spi_py_object_str,
         0);
 
     return typeObject;
