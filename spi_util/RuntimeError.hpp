@@ -35,6 +35,7 @@
 #define SPI_UTIL_RUNTIME_ERROR_HPP
 
 #include "DeclSpec.h"
+#include "platform.h"
 #include "Namespace.hpp"
 #include <stdexcept>
 #include <sstream>
@@ -47,10 +48,7 @@ std::runtime_error RuntimeErrorV(const char* format, va_list args);
 
 SPI_UTIL_IMPORT
 std::runtime_error RuntimeError(const char* format, ...)
-#ifdef __GNUC__
-__attribute__((format(printf,1,2)))
-#endif
-;
+PRINTF_LIKE(1,2);
 
 SPI_UTIL_IMPORT
 std::runtime_error RuntimeError(std::exception&e, const char* routine);

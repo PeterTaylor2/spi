@@ -74,5 +74,5 @@ int main(int argc, char* argv[])
         argc, argv,
         "SimpleJSON", testSimpleJSON,
         "BadFormatJSON", testBadFormatJSON,
-        0);
+        nullptr);
 }

@@ -47,5 +47,5 @@ int main(int argc, char* argv[])
 {
     return spi_util::TestRunner(argc, argv,
                       "WrapperObjectStream", testWrapperObjectStream,
-                      0);
+                      nullptr);
 }

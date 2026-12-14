@@ -99,5 +99,5 @@ int main(int argc, char* argv[])
     return spi_util::TestRunner(argc, argv,
                       "DateConversions", testDates,
                       "BadDates", testBadDates,
-                      0);
+                      nullptr);
 }

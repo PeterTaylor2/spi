@@ -60,5 +60,5 @@ int main(int argc, char* argv[])
 {
     return spi_util::TestRunner(argc, argv,
         "MapStreaming", testMapStreaming,
-        0);
+        nullptr);
 }

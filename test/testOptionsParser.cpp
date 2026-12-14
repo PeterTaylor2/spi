@@ -44,7 +44,7 @@ int main(int argc, char* argv[])
 {
     int errors = spi_util::TestRunner(argc, argv,
                             "OptionsParser", testOptionsParser,
-                            0);
+                            nullptr);
     return errors;
 }
 

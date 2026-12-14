@@ -113,5 +113,5 @@ int main(int argc, char* argv[])
 {
     return spi_util::TestRunner(argc, argv,
                       "DayCountConv", testDayCountConv,
-                      0);
+                      nullptr);
 }

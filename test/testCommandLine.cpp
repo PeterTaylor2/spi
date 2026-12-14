@@ -78,5 +78,5 @@ int main(int argc, char* argv[])
                                 "ShortOptions", testShortOptions,
                                 "LongOptions", testLongOptions,
                                 "BadOptions", testBadOptions,
-                                0);
+                                nullptr);
 }

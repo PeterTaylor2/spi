@@ -48,7 +48,6 @@ def configuration(python_tag):
             cygwin = ROOT / 'makefiles/cygwin64/bin'
             os.environ['PATH'] = str(cygwin) + os.pathsep + os.environ['PATH']
             make = str(cygwin / 'make.exe')
-            args.append("COMPILER=msvc17")
             args.append("G_NO_MAKE_XLADDIN=1")
             with contextlib.redirect_stdout(output):
                 args += vsVersions.get_contents()
@@ -282,10 +281,12 @@ def actions(opts, make, args, abi, tag):
         test_env['http_proxy'] = proxy
         test_env['no_proxy'] = ''
 
+        test_errors = False
         for source in sorted((ROOT / 'test').glob('test*.cpp')):
             if not run(source.stem + '-build',
                    [make, '-j1', '-C', 'test', 'run', 'NAME=' + source.stem], 120, env=test_env):
-                return 1
+                test_errors = True
+        if test_errors: return 1
 
     if not run('python-smoke', [sys.executable, str(ROOT / 'ci/python_smoke.py'),
                                 '--root', str(ROOT), '--abi', abi, '--python-tag', tag], 60):

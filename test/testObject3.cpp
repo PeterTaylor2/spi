@@ -63,5 +63,5 @@ int main(int argc, char* argv[])
 {
     return spi_util::TestRunner(argc, argv,
                       "CompoundObjectStream", testCompoundObjectStream,
-                      0);
+                      nullptr);
 }

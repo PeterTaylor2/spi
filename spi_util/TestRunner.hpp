@@ -23,6 +23,7 @@
 #define SPI_UTIL_TESTRUNNER_HPP
 
 #include "DeclSpec.h"
+#include "platform.h"
 #include "Namespace.hpp"
 
 SPI_UTIL_NAMESPACE
@@ -52,7 +53,7 @@ typedef void (TestRoutine)(void);
  * (not simply 0 since that will be confusing in 64-bit environment).
  */
 SPI_UTIL_IMPORT
-int TestRunner(int argc, char* argv[], ...);
+int TestRunner(int argc, char* argv[], ...) SENTINEL;
 
 SPI_UTIL_END_NAMESPACE
 
