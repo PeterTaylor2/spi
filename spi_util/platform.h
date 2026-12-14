@@ -31,9 +31,18 @@
 #ifndef SPI_UTIL_PLATFORM_H
 #define SPI_UTIL_PLATFORM_H
 
+#define SENTINEL
+#define PRINTF_LIKE(f,a)
+
 #ifdef __GNUC__
 
 /* gcc */
+
+#undef SENTINEL
+#undef PRINTF_LIKE
+
+#define SENTINEL __attribute__((sentinel))
+#define PRINTF_LIKE(f,a) __attribute__((format(printf,f,a)))
 
 #include <inttypes.h>
 
