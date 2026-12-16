@@ -18,6 +18,7 @@
 #include "../RootBrent.hpp"
 #include "../RuntimeError.hpp"
 #include <math.h>
+#include <float.h>
 
 SPI_UTIL_NAMESPACE
 
@@ -112,7 +113,11 @@ double brentMethod(
             xm = x1 - (f1/f21)*x21 + ((f1*f2)/(f31*f32))*x31 -
                 ((f1*f2)/(f21*f32))*x21;
             fm = CallFunction(func, xm, target);
-            if (fm == 0.0 || (fabs(fm) <= fAccuracy && fabs(xm-x1) <= xAccuracy))
+
+            // unlike the ISDA CDS standard model we also stop when the x-values
+            // are virtually identical - this is important when the function is flat
+            double xdiff = fabs(xm - x1);
+            if (fm == 0.0 || (fabs(fm) <= fAccuracy && xdiff <= xAccuracy) || xdiff <= DBL_EPSILON)
             {
                 return xm;
             }
@@ -135,7 +140,10 @@ double brentMethod(
         }
         x2 = 0.5*(x1+x3);
         f2 = CallFunction(func, x2, target);
-        if (f2 == 0.0 || (fabs(f2) <= fAccuracy && fabs(x2 - x1) <= xAccuracy))
+
+        // see comment above about stopping when x-values are virtually identical
+        double xdiff = fabs(x2 - x1);
+        if (f2 == 0.0 || (fabs(f2) <= fAccuracy && xdiff <= xAccuracy) || xdiff <= DBL_EPSILON)
         {
             return x2;
         }
@@ -417,7 +425,7 @@ double RootFindBrent(
                /* Root could not be bracketed at the bounds. */
                SPI_UTIL_THROW_RUNTIME_ERROR("Function values (" << fLo << ", " << fHi
                    << ") at bounds (" << boundLo << ", " << boundHi
-                   << " imply no root exists.");
+                   << ") imply no root exists.");
            }
             /* Points bracket the root, assign xPoints[2] to boundHi */
             xPoints[2] = boundHi;
