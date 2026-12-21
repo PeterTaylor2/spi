@@ -841,20 +841,37 @@ std::string ExcelService::writeVbaFile(const std::string& dirname) const
     // we should always use windows style for the VBA files (at least when run on windows)
     GeneratedOutput ostr(filename, spi_util::path::dirname(filename), writeBackup(), true);
 
-    ostr << "Attribute VB_Name = \"" << m_service->name << "_load_addins\"\n"
-        << "\n"
-        << "Public Sub Auto_Open()\n"
-        << "\n"
-        << "    " << m_service->name << "LoadXLL." << m_service->name << "LoadXLL\n"
-        << "    " << m_service->name << "Utils.SetManualCalculation\n"
-        << "    " << m_service->name << "Functions." << m_service->name << "AddMenu\n"
-        << "End Sub\n"
-        << "\n"
-        << "Public Sub Auto_Close()\n"
-        << "    " << m_service->name << "Functions." << m_service->name << "RemoveMenu\n"
-        << "    " << m_service->name << "LoadXLL." << m_service->name << "UnloadXLL\n"
-        << "End Sub\n"
-        << "\n";
+    const std::string& name = m_service->name;
+    const std::string menuProc = name + "Functions." + name + "AddMenu";
+
+    ostr << "Attribute VB_Name = \"" << name << "_load_addins\"\n"
+         << "\n"
+         << "Private m_menuTime As Date\n"
+         << "\n"
+         << "Public Sub Auto_Open()\n"
+         << "\n"
+         << "    " << name << "LoadXLL." << name << "LoadXLL\n"
+         << "    " << name << "Utils.SetManualCalculation\n"
+         << "    " << name << "Functions." << name << "AddMenu\n"
+         << "\n"
+         << "    ' build the menu again once Excel is idle: when Excel is started by\n"
+         << "    ' opening a file the first call can be too early\n"
+         << "    m_menuTime = Now + TimeSerial(0, 0, 1)\n"
+         << "    Application.OnTime m_menuTime, \"'\" & ThisWorkbook.Name & \"'!" << menuProc << "\"\n"
+         << "End Sub\n"
+         << "\n"
+         << "Public Sub Auto_Close()\n"
+         << "\n"
+         << "    ' cancel the pending menu call if the add-in closes before it has run,\n"
+         << "    ' otherwise Excel would reopen the add-in when the timer fires\n"
+         << "    On Error Resume Next\n"
+         << "    Application.OnTime m_menuTime, \"'\" & ThisWorkbook.Name & \"'!" << menuProc << "\", , False\n"
+         << "    On Error GoTo 0\n"
+         << "\n"
+         << "    " << name << "Functions." << name << "RemoveMenu\n"
+         << "    " << name << "LoadXLL." << name << "UnloadXLL\n"
+         << "End Sub\n"
+         << "\n";
 
     return filename;
 }

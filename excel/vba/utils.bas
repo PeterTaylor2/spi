@@ -83,15 +83,19 @@ Public Sub SetManualCalculation()
     ' do it without screen updating so we don't get anything flashing on the 
     ' screen
 
-    Application.ScreenUpdating = False
     Dim wb As Workbook
+    On Error GoTo Done
+
+    Application.ScreenUpdating = False
     Set wb = Workbooks.Add
     
-    wb.Application.Calculation = xlCalculationManual
-    wb.Application.CalculateBeforeSave = False
-    
+    ' note that we can only set these two modes with a workbook open
+    Application.Calculation = xlCalculationManual
+    Application.CalculateBeforeSave = False
+
     wb.Close False
-    
+
+Done:
     Application.ScreenUpdating = True
 
 End Sub
