@@ -41,14 +41,44 @@ for every call.
 
 spi_replay and spdoc must be installed for this Python (make install), and
 openpyxl too (pip install openpyxl).
+
+If something goes wrong
+  An exception inside GenerateFunction/GenerateObject is reported by
+  spi_replay without a Python traceback; the script prints the traceback and
+  the function being processed first. Use --wait to attach a debugger.
+  "Warning: X is not a Function, class constructor or class method" - the
+  logged name was not found in the service description for its namespace
+  (the first part of the name): wrong or missing .svo, or a class method
+  logged differently from Class.method. The call is still written, just
+  without its signature (so a NULL result loses its baseName).
+  "no service description for class(es)" - those classes are made with
+  object_make from their logged fields, not their own constructor.
+  "used but never defined in the log" - an argument refers to an object (*N)
+  that no earlier action produced; its cell says #UNRESOLVED.
+What the script relies on (if a new library version breaks these, look here)
+  spi_replay: ReplayLog.actions/serviceNames, ReplayFunctionAction (inputs,
+  output, comment), ReplayObjectAction (inputs), ReplayMap (className, ref,
+  fieldNames, get), ReplayObjectRef (ref), ReplayError (error); get() returns
+  a ReplayMap for a map, None for a NULL, a list for an array (list of lists
+  for a matrix).
+  spdoc: Service (ns, sharedService, name, version, getClasses, getClass,
+  getConstruct, CombineSharedServices), Class (attributes, noMake,
+  constructor, ns, coerceFrom, methods, ServiceNamespace()), Function
+  (inputs, returnsObject(), returnType), attributes with name/isOptional.
+  Excel add-ins: baseName is the last argument; a one-dimensional array comes
+  back as a column (so list results are wrapped in TRANSPOSE); several
+  outputs come back across a row; an empty cell is NULL for an optional
+  argument; object_make(className, baseName, fieldNames, values...).
 """
 
 import argparse
 import datetime
+import functools
 import glob
 import math
 import os
 import sys
+import traceback
 from collections import OrderedDict
 
 try:
@@ -217,6 +247,7 @@ class ServiceSet(object):
         self.by_ns = OrderedDict()
         self.info = []
         self._warned = set()
+        self.unknown_classes = set()    # classes no service description knows
         self._classes = {}
         for ns, group in groups.items():
             base = [s for _, s in group if not s.sharedService]
@@ -272,6 +303,7 @@ class ServiceSet(object):
         for ns, svc in self.by_ns.items():
             if class_name in self._classes[ns]:
                 return svc.getClass(class_name)
+        self.unknown_classes.add(class_name)
         return None
 
 
@@ -605,6 +637,24 @@ class Sheet(object):
 # ---------------------------------------------------------------------------
 # Actions -> rows
 # ---------------------------------------------------------------------------
+def _traced(fn):
+    """spi_replay reports an exception in a callback without a Python
+    traceback - print it, with the call being processed."""
+    @functools.wraps(fn)
+    def wrapper(self, action):
+        try:
+            return fn(self, action)
+        except Exception:
+            try:
+                what = action.inputs.className
+            except Exception:
+                what = "?"
+            sys.stderr.write("\nError while processing %s:\n" % what)
+            traceback.print_exc()
+            raise
+    return wrapper
+
+
 class ExcelGenerator(spi_replay.ReplayCodeGenerator):
     """Receives the actions in the order spi_replay determines they
     must happen, and turns them into Steps."""
@@ -616,6 +666,7 @@ class ExcelGenerator(spi_replay.ReplayCodeGenerator):
         self.objects = {}
         self.default_ns = services.only_namespace()   # for a class no service knows
 
+    @_traced
     def GenerateFunction(self, action):
         inputs = action.inputs
         functor = inputs.className
@@ -667,6 +718,7 @@ class ExcelGenerator(spi_replay.ReplayCodeGenerator):
         except Exception:
             return None
 
+    @_traced
     def GenerateObject(self, action):
         m = action.inputs
         self._make_object(m, "needed by a later call (object *%d)" % m.ref if m.ref > 0 else "inline object")
@@ -788,6 +840,9 @@ def main(argv=None):
     sheet.save(out, info)
     n_calls = sum(1 for s in sheet.steps if s.kind == "call")
     print("Wrote %s: %d logged calls, %d objects recreated" % (out, n_calls, len(sheet.steps) - n_calls))
+    if services.unknown_classes:
+        print("Note: no service description for class(es) %s - made with object_make from their "
+              "logged fields" % ", ".join(sorted(services.unknown_classes)))
     if sheet.unresolved:
         print("Warning: %d object(s) used but never defined in the log" % len(sheet.unresolved))
     if options.open:
