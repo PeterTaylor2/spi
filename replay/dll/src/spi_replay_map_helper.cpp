@@ -32,6 +32,21 @@
 
 SPI_REPLAY_BEGIN_NAMESPACE
 
+spi::Value version_caller(
+    const spi::InputContext*       in_context,
+    const std::vector<spi::Value>& in_values)
+{
+    const std::string& o_result = spi_replay::version();
+    return o_result;
+}
+
+spi::FunctionCaller version_FunctionCaller = {
+    "version",
+    0,
+    {},
+    version_caller
+};
+
 spi::EnumInfo* ValueType::get_enum_info()
 {
     static spi::EnumInfo the_info;
@@ -157,104 +172,10 @@ const char* ValueType::to_string(ValueType::Enum v_)
     }
 }
 
-spi::Value MapClassName_caller(
-    const spi::InputContext*       in_context,
-    const std::vector<spi::Value>& in_values)
-{
-    const spi::MapObjectSP& m =
-        in_context->ValueToInstance<spi::MapObject>(in_values[0]);
-
-    const std::string& o_result = spi_replay::MapClassName(m);
-    return o_result;
-}
-
-spi::FunctionCaller MapClassName_FunctionCaller = {
-    "MapClassName",
-    1,
-    {
-        {"m", spi::ArgType::OBJECT, "Map", 0, false, true}
-    },
-    MapClassName_caller
-};
-
-spi::Value MapFieldNames_caller(
-    const spi::InputContext*       in_context,
-    const std::vector<spi::Value>& in_values)
-{
-    const spi::MapObjectSP& m =
-        in_context->ValueToInstance<spi::MapObject>(in_values[0]);
-
-    const std::vector<std::string>& o_result = spi_replay::MapFieldNames(m);
-    return o_result;
-}
-
-spi::FunctionCaller MapFieldNames_FunctionCaller = {
-    "MapFieldNames",
-    1,
-    {
-        {"m", spi::ArgType::OBJECT, "Map", 0, false, false}
-    },
-    MapFieldNames_caller
-};
-
-spi::Value MapRef_caller(
-    const spi::InputContext*       in_context,
-    const std::vector<spi::Value>& in_values)
-{
-    const spi::MapObjectSP& m =
-        in_context->ValueToInstance<spi::MapObject>(in_values[0]);
-
-    int o_result = spi_replay::MapRef(m);
-    return o_result;
-}
-
-spi::FunctionCaller MapRef_FunctionCaller = {
-    "MapRef",
-    1,
-    {
-        {"m", spi::ArgType::OBJECT, "Map", 0, false, true}
-    },
-    MapRef_caller
-};
-
-spi::Value MapGetValue_caller(
-    const spi::InputContext*       in_context,
-    const std::vector<spi::Value>& in_values)
-{
-    const spi::MapObjectSP& m =
-        in_context->ValueToInstance<spi::MapObject>(in_values[0]);
-    const std::string& name =
-        in_context->ValueToString(in_values[1]);
-
-    spi::Variant value;
-    ValueType valueType;
-
-    spi_replay::MapGetValue(m, name, value, valueType);
-
-    std::vector<spi::Value> values_;
-    values_.push_back(value.GetValue());
-    values_.push_back(valueType);
-
-    return spi::Value(values_);
-}
-
-spi::FunctionCaller MapGetValue_FunctionCaller = {
-    "MapGetValue",
-    2,
-    {
-        {"m", spi::ArgType::OBJECT, "Map", 0, false, true},
-        {"name", spi::ArgType::STRING, "string", 0, false, true}
-    },
-    MapGetValue_caller
-};
-
 void map_register_object_types(const spi::ServiceSP& svc)
 {
+    svc->add_function_caller(&version_FunctionCaller);
     svc->add_enum_info(ValueType::get_enum_info());
-    svc->add_function_caller(&MapClassName_FunctionCaller);
-    svc->add_function_caller(&MapFieldNames_FunctionCaller);
-    svc->add_function_caller(&MapRef_FunctionCaller);
-    svc->add_function_caller(&MapGetValue_FunctionCaller);
 }
 
 SPI_REPLAY_END_NAMESPACE

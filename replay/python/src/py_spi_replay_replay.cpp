@@ -39,6 +39,272 @@
 
 #include "spi_replay_replay.hpp"
 
+static int py_spi_replay_ReplayError_init(SpiPyObject* self, PyObject* args, PyObject* kwargs)
+{
+    static spi::FunctionCaller* func = 0;
+    spi::PythonTimer py_timer(get_python_service(), "ReplayError");
+    try
+    {
+        if (!func)
+            func = get_function_caller(py_timer.Name());
+
+        self->obj = spi::pyInitConstObject(args, kwargs, func, &spi_replay::ReplayError::object_type);
+        return 0;
+    }
+    catch (spi::PyException&)
+    {
+        return -1;
+    }
+    catch (std::exception &e)
+    {
+        spi::pyExceptionHandler(e.what());
+        return -1;
+    }
+    catch (...)
+    {
+        spi::pyExceptionHandler("Unknown exception");
+        return -1;
+    }
+}
+
+PyObject* py_spi_replay_ReplayError_Coerce(PyObject* self, PyObject* args)
+{
+    PyObject* pyo = get_python_service()->ObjectCoerce("ReplayError", args);
+    return pyo;
+}
+
+static PyTypeObject* ReplayError_PyObjectType()
+{
+    static PyTypeObject* typeObject = NULL;
+    if (typeObject)
+        return typeObject;
+
+    static PyGetSetDef properties[] =
+    {
+        {"error", (getter)(spi_py_object_getter), NULL, NULL,
+            (void*) "error"},
+        {NULL} // sentinel
+    };
+
+    static PyMethodDef methods[] =
+    {
+        {"Coerce", (PyCFunction)py_spi_replay_ReplayError_Coerce, METH_VARARGS | METH_STATIC,
+            "Coerce ReplayError from arbitrary value"},
+        {NULL, NULL, 0, NULL} // sentinel
+    };
+
+    typeObject = spi::pyMakeTypeObject(
+        "spi_replay.ReplayError",
+        properties,
+        methods,
+        false,
+        "__init__(self, error)",
+        nullptr,
+        Py_tp_init, (void*)py_spi_replay_ReplayError_init,
+        0);
+
+    return typeObject;
+}
+
+
+static int py_spi_replay_ReplayObjectRef_init(SpiPyObject* self, PyObject* args, PyObject* kwargs)
+{
+    static spi::FunctionCaller* func = 0;
+    spi::PythonTimer py_timer(get_python_service(), "ReplayObjectRef");
+    try
+    {
+        if (!func)
+            func = get_function_caller(py_timer.Name());
+
+        self->obj = spi::pyInitConstObject(args, kwargs, func, &spi_replay::ReplayObjectRef::object_type);
+        return 0;
+    }
+    catch (spi::PyException&)
+    {
+        return -1;
+    }
+    catch (std::exception &e)
+    {
+        spi::pyExceptionHandler(e.what());
+        return -1;
+    }
+    catch (...)
+    {
+        spi::pyExceptionHandler("Unknown exception");
+        return -1;
+    }
+}
+
+PyObject* py_spi_replay_ReplayObjectRef_Coerce(PyObject* self, PyObject* args)
+{
+    PyObject* pyo = get_python_service()->ObjectCoerce("ReplayObjectRef", args);
+    return pyo;
+}
+
+static PyTypeObject* ReplayObjectRef_PyObjectType()
+{
+    static PyTypeObject* typeObject = NULL;
+    if (typeObject)
+        return typeObject;
+
+    static PyGetSetDef properties[] =
+    {
+        {"ref", (getter)(spi_py_object_getter), NULL, NULL,
+            (void*) "ref"},
+        {NULL} // sentinel
+    };
+
+    static PyMethodDef methods[] =
+    {
+        {"Coerce", (PyCFunction)py_spi_replay_ReplayObjectRef_Coerce, METH_VARARGS | METH_STATIC,
+            "Coerce ReplayObjectRef from arbitrary value"},
+        {NULL, NULL, 0, NULL} // sentinel
+    };
+
+    typeObject = spi::pyMakeTypeObject(
+        "spi_replay.ReplayObjectRef",
+        properties,
+        methods,
+        false,
+        "__init__(self, ref)",
+        nullptr,
+        Py_tp_init, (void*)py_spi_replay_ReplayObjectRef_init,
+        0);
+
+    return typeObject;
+}
+
+
+static int py_spi_replay_ReplayMap_init(SpiPyObject* self, PyObject* args, PyObject* kwargs)
+{
+    static spi::FunctionCaller* func = 0;
+    spi::PythonTimer py_timer(get_python_service(), "ReplayMap");
+    try
+    {
+        if (!func)
+            func = get_function_caller(py_timer.Name());
+
+        self->obj = spi::pyInitConstObject(args, kwargs, func, &spi_replay::ReplayMap::object_type);
+        return 0;
+    }
+    catch (spi::PyException&)
+    {
+        return -1;
+    }
+    catch (std::exception &e)
+    {
+        spi::pyExceptionHandler(e.what());
+        return -1;
+    }
+    catch (...)
+    {
+        spi::pyExceptionHandler("Unknown exception");
+        return -1;
+    }
+}
+
+PyObject* py_spi_replay_ReplayMap_Coerce(PyObject* self, PyObject* args)
+{
+    PyObject* pyo = get_python_service()->ObjectCoerce("ReplayMap", args);
+    return pyo;
+}
+
+PyObject* py_spi_replay_ReplayMap_get(PyObject* self, PyObject* args, PyObject* kwargs)
+{
+    static spi::FunctionCaller* func = 0;
+    spi::PythonTimer py_timer(get_python_service(), "ReplayMap.get");
+    try
+    {
+        if (!func)
+            func = get_function_caller(py_timer.Name());
+
+        const spi::InputValues& iv = spi::pyGetInputValues(func, args, kwargs, self);
+        spi::Value output = spi::CallInContext(func, iv, get_input_context());
+        return spi::pyoFromValue(output);
+    }
+    catch (spi::PyException&)
+    {
+        return NULL;
+    }
+    catch (std::exception &e)
+    {
+        return spi::pyExceptionHandler(e.what());
+    }
+    catch (...)
+    {
+        return spi::pyExceptionHandler("Unknown exception");
+    }
+}
+
+PyObject* py_spi_replay_ReplayMap_getType(PyObject* self, PyObject* args, PyObject* kwargs)
+{
+    static spi::FunctionCaller* func = 0;
+    spi::PythonTimer py_timer(get_python_service(), "ReplayMap.getType");
+    try
+    {
+        if (!func)
+            func = get_function_caller(py_timer.Name());
+
+        const spi::InputValues& iv = spi::pyGetInputValues(func, args, kwargs, self);
+        spi::Value output = spi::CallInContext(func, iv, get_input_context());
+        return spi::pyoFromValue(output);
+    }
+    catch (spi::PyException&)
+    {
+        return NULL;
+    }
+    catch (std::exception &e)
+    {
+        return spi::pyExceptionHandler(e.what());
+    }
+    catch (...)
+    {
+        return spi::pyExceptionHandler("Unknown exception");
+    }
+}
+
+static PyTypeObject* ReplayMap_PyObjectType()
+{
+    static PyTypeObject* typeObject = NULL;
+    if (typeObject)
+        return typeObject;
+
+    static PyGetSetDef properties[] =
+    {
+        {"className", (getter)(spi_py_object_getter), NULL, NULL,
+            (void*) "className"},
+        {"fieldNames", (getter)(spi_py_object_getter), NULL, NULL,
+            (void*) "fieldNames"},
+        {"ref", (getter)(spi_py_object_getter), NULL, NULL,
+            (void*) "ref"},
+        {NULL} // sentinel
+    };
+
+    static PyMethodDef methods[] =
+    {
+        {"Coerce", (PyCFunction)py_spi_replay_ReplayMap_Coerce, METH_VARARGS | METH_STATIC,
+            "Coerce ReplayMap from arbitrary value"},
+        {"get", (PyCFunction)py_spi_replay_ReplayMap_get, METH_VARARGS | METH_KEYWORDS,
+            "get(self, name)"},
+        {"getType", (PyCFunction)py_spi_replay_ReplayMap_getType, METH_VARARGS | METH_KEYWORDS,
+            "getType(self, name)"},
+        {NULL, NULL, 0, NULL} // sentinel
+    };
+
+    typeObject = spi::pyMakeTypeObject(
+        "spi_replay.ReplayMap",
+        properties,
+        methods,
+        false,
+        "Thin wrapper on the built-in type Map. The point is that Map has no methods and ReplayMap provides them instead.\n\n__init__(self, m)",
+        nullptr,
+        Py_tp_init, (void*)py_spi_replay_ReplayMap_init,
+        0);
+
+    return typeObject;
+}
+
+
 static int py_spi_replay_ReplayAction_init(SpiPyObject* self, PyObject* args, PyObject* kwargs)
 {
     try
@@ -136,10 +402,15 @@ static PyTypeObject* ReplayFunctionAction_PyObjectType()
 
     static PyGetSetDef properties[] =
     {
-        {"inputs", (getter)(spi_py_object_getter), NULL, NULL,
+        {"inputs", (getter)(spi_py_object_getter), NULL,
+            "The inputs to the function.",
             (void*) "inputs"},
-        {"output", (getter)(spi_py_object_getter), NULL, NULL,
+        {"output", (getter)(spi_py_object_getter), NULL,
+            "The output from the function.",
             (void*) "output"},
+        {"location", (getter)(spi_py_object_getter), NULL,
+            "Location define by the logfile using the comment that appears before the function definition. This should be where the function was called, * e.g. a cell reference in Excel or a script and line number in Python.",
+            (void*) "location"},
         {NULL} // sentinel
     };
 
@@ -155,7 +426,7 @@ static PyTypeObject* ReplayFunctionAction_PyObjectType()
         properties,
         methods,
         false,
-        "__init__(self, inputs, output)",
+        "__init__(self, inputs, output, location=None)",
         "ReplayAction",
         Py_tp_init, (void*)py_spi_replay_ReplayFunctionAction_init,
         0);
@@ -206,7 +477,8 @@ static PyTypeObject* ReplayObjectAction_PyObjectType()
 
     static PyGetSetDef properties[] =
     {
-        {"inputs", (getter)(spi_py_object_getter), NULL, NULL,
+        {"inputs", (getter)(spi_py_object_getter), NULL,
+            "The inputs required to construct the object.",
             (void*) "inputs"},
         {NULL} // sentinel
     };
@@ -523,6 +795,12 @@ static PyTypeObject* ReplayLog_PyObjectType()
     {
         {"items", (getter)(spi_py_object_getter), NULL, NULL,
             (void*) "items"},
+        {"comments", (getter)(spi_py_object_getter), NULL, NULL,
+            (void*) "comments"},
+        {"serviceNames", (getter)(spi_py_object_getter), NULL, NULL,
+            (void*) "serviceNames"},
+        {"actions", (getter)(spi_py_object_getter), NULL, NULL,
+            (void*) "actions"},
         {NULL} // sentinel
     };
 
@@ -551,9 +829,126 @@ static PyTypeObject* ReplayLog_PyObjectType()
 }
 
 
+PyObject* py_spi_replay_MapClassName(PyObject* self, PyObject* args, PyObject* kwargs)
+{
+    static spi::FunctionCaller* func = 0;
+    spi::PythonTimer py_timer(get_python_service(), "MapClassName");
+    try
+    {
+        if (!func)
+            func = get_function_caller(py_timer.Name());
+
+        const spi::InputValues& iv = spi::pyGetInputValues(func, args, kwargs);
+        spi::Value output = spi::CallInContext(func, iv, get_input_context());
+        return spi::pyoFromValue(output);
+    }
+    catch (spi::PyException&)
+    {
+        return NULL;
+    }
+    catch (std::exception &e)
+    {
+        return spi::pyExceptionHandler(e.what());
+    }
+    catch (...)
+    {
+        return spi::pyExceptionHandler("Unknown exception");
+    }
+}
+
+PyObject* py_spi_replay_MapFieldNames(PyObject* self, PyObject* args, PyObject* kwargs)
+{
+    static spi::FunctionCaller* func = 0;
+    spi::PythonTimer py_timer(get_python_service(), "MapFieldNames");
+    try
+    {
+        if (!func)
+            func = get_function_caller(py_timer.Name());
+
+        const spi::InputValues& iv = spi::pyGetInputValues(func, args, kwargs);
+        spi::Value output = spi::CallInContext(func, iv, get_input_context());
+        return spi::pyoFromValue(output);
+    }
+    catch (spi::PyException&)
+    {
+        return NULL;
+    }
+    catch (std::exception &e)
+    {
+        return spi::pyExceptionHandler(e.what());
+    }
+    catch (...)
+    {
+        return spi::pyExceptionHandler("Unknown exception");
+    }
+}
+
+PyObject* py_spi_replay_MapRef(PyObject* self, PyObject* args, PyObject* kwargs)
+{
+    static spi::FunctionCaller* func = 0;
+    spi::PythonTimer py_timer(get_python_service(), "MapRef");
+    try
+    {
+        if (!func)
+            func = get_function_caller(py_timer.Name());
+
+        const spi::InputValues& iv = spi::pyGetInputValues(func, args, kwargs);
+        spi::Value output = spi::CallInContext(func, iv, get_input_context());
+        return spi::pyoFromValue(output);
+    }
+    catch (spi::PyException&)
+    {
+        return NULL;
+    }
+    catch (std::exception &e)
+    {
+        return spi::pyExceptionHandler(e.what());
+    }
+    catch (...)
+    {
+        return spi::pyExceptionHandler("Unknown exception");
+    }
+}
+
+PyObject* py_spi_replay_MapGetValue(PyObject* self, PyObject* args, PyObject* kwargs)
+{
+    static spi::FunctionCaller* func = 0;
+    spi::PythonTimer py_timer(get_python_service(), "MapGetValue");
+    try
+    {
+        if (!func)
+            func = get_function_caller(py_timer.Name());
+
+        const spi::InputValues& iv = spi::pyGetInputValues(func, args, kwargs);
+        spi::Value output = spi::CallInContext(func, iv, get_input_context());
+        return spi::pyoFromMultiValue(output, 2);
+    }
+    catch (spi::PyException&)
+    {
+        return NULL;
+    }
+    catch (std::exception &e)
+    {
+        return spi::pyExceptionHandler(e.what());
+    }
+    catch (...)
+    {
+        return spi::pyExceptionHandler("Unknown exception");
+    }
+}
+
 void py_spi_replay_replay_update_functions(spi::PythonService* svc)
 {
     svc->SetNamespace("");
+
+    svc->AddClass("ReplayError", "ReplayError",
+        ReplayError_PyObjectType());
+
+    svc->AddClass("ReplayObjectRef", "ReplayObjectRef",
+        ReplayObjectRef_PyObjectType());
+
+    svc->AddClass("ReplayMap", "ReplayMap",
+        ReplayMap_PyObjectType());
 
     svc->AddClass("ReplayAction", "ReplayAction",
         ReplayAction_PyObjectType());
@@ -571,5 +966,29 @@ void py_spi_replay_replay_update_functions(spi::PythonService* svc)
 
     svc->AddClass("ReplayLog", "ReplayLog",
         ReplayLog_PyObjectType());
+
+    /* MapClassName */
+    svc->AddFunction("MapClassName",
+        (PyCFunction)py_spi_replay_MapClassName,
+        "MapClassName(rm)\n\nDEPRECATED.",
+        METH_VARARGS | METH_KEYWORDS);
+
+    /* MapFieldNames */
+    svc->AddFunction("MapFieldNames",
+        (PyCFunction)py_spi_replay_MapFieldNames,
+        "MapFieldNames(rm)\n\nDEPRECATED.",
+        METH_VARARGS | METH_KEYWORDS);
+
+    /* MapRef */
+    svc->AddFunction("MapRef",
+        (PyCFunction)py_spi_replay_MapRef,
+        "MapRef(rm)\n\nDEPRECATED.",
+        METH_VARARGS | METH_KEYWORDS);
+
+    /* MapGetValue */
+    svc->AddFunction("MapGetValue",
+        (PyCFunction)py_spi_replay_MapGetValue,
+        "MapGetValue(rm,name)\n\nDEPRECATED.",
+        METH_VARARGS | METH_KEYWORDS);
 }
 

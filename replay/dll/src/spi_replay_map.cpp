@@ -34,6 +34,29 @@
 
 SPI_REPLAY_BEGIN_NAMESPACE
 
+std::string version()
+{
+  SPI_PROFILE("spi_replay.version");
+  replay_begin_function();
+  try
+  {
+    const std::string& i_result = version_Helper();
+
+    replay_end_function();
+
+    return i_result;
+  }
+  catch (std::exception& e)
+  { throw replay_catch_exception("version", e); }
+  catch (...)
+  { throw replay_catch_all("version"); }
+}
+
+std::string version_Helper()
+{
+    return replay_version();
+}
+
 ValueType::ValueType(const spi::Value &v)
 {
     switch(v.getType())
@@ -146,149 +169,6 @@ ValueType ValueType_convert_out(SPI_NAMESPACE::Value::Type v_)
     if (v_ == SPI_NAMESPACE::Value::ERROR)
         return ValueType::ERROR;
     throw spi::RuntimeError("Bad enumerated value");
-}
-
-std::string MapClassName(
-    const spi::MapObjectSP& m)
-{
-  SPI_PROFILE("spi_replay.MapClassName");
-  replay_begin_function();
-  try
-  {
-    spi::MapConstSP i_m;
-
-    i_m = spi::MapObject::get_inner(m);
-    const std::string& i_result = MapClassName_Helper(i_m);
-
-    replay_end_function();
-
-    return i_result;
-  }
-  catch (std::exception& e)
-  { throw replay_catch_exception("MapClassName", e); }
-  catch (...)
-  { throw replay_catch_all("MapClassName"); }
-}
-
-std::string MapClassName_Helper(
-    const spi::MapConstSP& m)
-{
-    return m->ClassName();
-}
-
-std::vector<std::string> MapFieldNames(
-    const spi::MapObjectSP& m)
-{
-  SPI_PROFILE("spi_replay.MapFieldNames");
-  replay_begin_function();
-  try
-  {
-    spi::MapConstSP i_m;
-
-    i_m = spi::MapObject::get_inner(m);
-    const std::vector<std::string>& i_result = MapFieldNames_Helper(i_m);
-
-    replay_end_function();
-
-    return i_result;
-  }
-  catch (std::exception& e)
-  { throw replay_catch_exception("MapFieldNames", e); }
-  catch (...)
-  { throw replay_catch_all("MapFieldNames"); }
-}
-
-std::vector<std::string> MapFieldNames_Helper(
-    const spi::MapConstSP& m)
-{
-    return m->FieldNames();
-}
-
-int MapRef(
-    const spi::MapObjectSP& m)
-{
-  SPI_PROFILE("spi_replay.MapRef");
-  replay_begin_function();
-  try
-  {
-    spi::MapConstSP i_m;
-
-    i_m = spi::MapObject::get_inner(m);
-    int i_result = MapRef_Helper(i_m);
-
-    replay_end_function();
-
-    return i_result;
-  }
-  catch (std::exception& e)
-  { throw replay_catch_exception("MapRef", e); }
-  catch (...)
-  { throw replay_catch_all("MapRef"); }
-}
-
-int MapRef_Helper(
-    const spi::MapConstSP& m)
-{
-    return m->GetRef();
-}
-
-/*
-****************************************************************************
-* Returns the value and the value type for a name in a Map.
-*
-* Sometimes the same primitive type is returned for different value types -
-* hence the need to return the value type to distinguish.
-****************************************************************************
-*/
-void MapGetValue(
-    const spi::MapObjectSP& m,
-    const std::string& name,
-    spi::Variant& value,
-    ValueType& valueType)
-{
-  SPI_PROFILE("spi_replay.MapGetValue");
-  replay_begin_function();
-  try
-  {
-    spi::MapConstSP i_m;
-
-    i_m = spi::MapObject::get_inner(m);
-    SPI_NAMESPACE::Value::Type i_valueType;
-
-    MapGetValue_Helper(i_m, name, value, i_valueType);
-
-    valueType = ValueType_convert_out(i_valueType);
-
-    replay_end_function();
-  }
-  catch (std::exception& e)
-  { throw replay_catch_exception("MapGetValue", e); }
-  catch (...)
-  { throw replay_catch_all("MapGetValue"); }
-}
-
-std::tuple< spi::Variant, ValueType > MapGetValue(
-    const spi::MapObjectSP& m,
-    const std::string& name)
-{
-    spi::Variant value;
-    ValueType valueType;
-
-    MapGetValue(m, name, value, valueType);
-
-    return std::tie(value, valueType);
-}
-
-void MapGetValue_Helper(
-    const spi::MapConstSP& m,
-    const std::string& name,
-    spi::Variant& value,
-    SPI_NAMESPACE::Value::Type& valueType)
-{
-    spi::Value v = m->GetValue(name);
-
-    value = v;
-    valueType = v.getType();
 }
 
 SPI_REPLAY_END_NAMESPACE

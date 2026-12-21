@@ -38,11 +38,11 @@ class TestGenerator(ReplayCodeGenerator):
         fp.write("%s\n" % txt)
         if not txt: fp.flush()
     def GenerateFunction(self, action):
-        self._write("FUNCTION: %s" % MapClassName(action.inputs))
+        self._write("FUNCTION: %s" % action.inputs.className)
         self._write(action.to_string())
         self._write("")
     def GenerateObject(self, action):
-        self._write("OBJECT: %s" % MapClassName(action.inputs))
+        self._write("OBJECT: %s" % action.inputs.className)
         self._write(action.to_string())
         self._write("")
     def to_dict(self, publicOnly):

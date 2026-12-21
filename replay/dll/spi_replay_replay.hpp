@@ -33,6 +33,67 @@
 
 SPI_REPLAY_BEGIN_NAMESPACE
 
+/**
+****************************************************************************
+* DEPRECATED.
+*
+* @param rm
+****************************************************************************
+*/
+REPLAY_IMPORT
+std::string MapClassName(
+    const ReplayMapConstSP& rm);
+
+/**
+****************************************************************************
+* DEPRECATED.
+*
+* @param rm
+****************************************************************************
+*/
+REPLAY_IMPORT
+std::vector<std::string> MapFieldNames(
+    const ReplayMapConstSP& rm);
+
+/**
+****************************************************************************
+* DEPRECATED.
+*
+* @param rm
+****************************************************************************
+*/
+REPLAY_IMPORT
+int MapRef(
+    const ReplayMapConstSP& rm);
+
+/**
+****************************************************************************
+* DEPRECATED.
+*
+* Returns the value and the value type for a name in a Map.
+*
+* Sometimes the same primitive type is returned for different value types -
+* hence the need to return the value type to distinguish.
+*
+* @param rm
+* @param name
+*
+* @output value
+* @output valueType
+****************************************************************************
+*/
+REPLAY_IMPORT
+void MapGetValue(
+    const ReplayMapConstSP& rm,
+    const std::string& name,
+    spi::Variant& value,
+    ValueType& valueType);
+
+REPLAY_IMPORT
+std::tuple< spi::Variant, ValueType > MapGetValue(
+    const ReplayMapConstSP& rm,
+    const std::string& name);
+
 SPI_REPLAY_END_NAMESPACE
 
 #endif /* _SPI_REPLAY_REPLAY_HPP_*/

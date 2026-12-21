@@ -42,11 +42,155 @@ namespace SPI_NAMESPACE {
 
 SPI_REPLAY_BEGIN_NAMESPACE
 
+SPI_DECLARE_OBJECT_CLASS(ReplayError);
+SPI_DECLARE_OBJECT_CLASS(ReplayObjectRef);
+SPI_DECLARE_OBJECT_CLASS(ReplayMap);
 SPI_DECLARE_OBJECT_CLASS(ReplayAction);
 SPI_DECLARE_OBJECT_CLASS(ReplayFunctionAction);
 SPI_DECLARE_OBJECT_CLASS(ReplayObjectAction);
 SPI_DECLARE_OBJECT_CLASS(ReplayCodeGenerator);
 SPI_DECLARE_OBJECT_CLASS(ReplayLog);
+
+/**
+****************************************************************************
+* No description.
+****************************************************************************
+*/
+class REPLAY_IMPORT ReplayError : public spi::Object
+{
+public:
+    static ReplayErrorConstSP Make(
+        const std::string& error);
+
+    /** Use New when calling the constructor direct from the add-in level */
+    static ReplayErrorConstSP New(
+        const std::string& error);
+
+    /* public accessor methods */
+    std::string error() const;
+
+    typedef spi::ObjectSmartPtr<ReplayError> outer_type;
+
+    SPI_DECLARE_OBJECT_TYPE(ReplayError);
+
+protected:
+
+    ReplayError(
+        const std::string& error);
+
+private:
+
+    std::string m_error;
+};
+
+/**
+****************************************************************************
+* No description.
+****************************************************************************
+*/
+class REPLAY_IMPORT ReplayObjectRef : public spi::Object
+{
+public:
+    static ReplayObjectRefConstSP Make(
+        int ref);
+
+    /** Use New when calling the constructor direct from the add-in level */
+    static ReplayObjectRefConstSP New(
+        int ref);
+
+    /* public accessor methods */
+    int ref() const;
+
+    typedef spi::ObjectSmartPtr<ReplayObjectRef> outer_type;
+
+    SPI_DECLARE_OBJECT_TYPE(ReplayObjectRef);
+
+protected:
+
+    ReplayObjectRef(
+        int ref);
+
+private:
+
+    int m_ref;
+};
+
+/**
+****************************************************************************
+* Thin wrapper on the built-in type Map.
+* The point is that Map has no methods and ReplayMap provides them instead.
+****************************************************************************
+*/
+class REPLAY_IMPORT ReplayMap : public spi::Object
+{
+public:
+    static ReplayMapConstSP Make(
+        const spi::MapObjectSP& m);
+
+    /** Use New when calling the constructor direct from the add-in level */
+    static ReplayMapConstSP New(
+        const spi::MapObjectSP& m);
+
+    /**
+    ************************************************************************
+    * No description.
+    *
+    * @param name
+    ************************************************************************
+    */
+    spi::Variant get(
+        const std::string& name) const;
+
+    /**
+    ************************************************************************
+    * No description.
+    *
+    * @param name
+    ************************************************************************
+    */
+    ValueType getType(
+        const std::string& name) const;
+
+    /* public accessor methods */
+    std::string className() const;
+    std::vector<std::string> fieldNames() const;
+    int ref() const;
+
+    typedef spi::ObjectSmartPtr<ReplayMap> outer_type;
+
+    SPI_DECLARE_OBJECT_TYPE(ReplayMap);
+
+protected:
+
+    ReplayMap(
+        const spi::MapObjectSP& m);
+
+private:
+
+    spi::MapObjectSP m_m;
+
+    /* private accessor methods */
+    spi::MapObjectSP m() const;
+
+public:
+    /**
+     * Use this function when you need the actual inner type rather than MapObject
+     */
+    SPI_NAMESPACE::MapConstSP map() const
+    {
+        return m()->get_inner();
+    }
+
+    /**
+     * Use this function when you need the ReplayMap given Map rather than MapObject
+     */
+    static ReplayMapConstSP MakeFromMap(const SPI_NAMESPACE::MapConstSP& map)
+    {
+        if (map)
+            return ReplayMap::Make(SPI_NAMESPACE::MapObject::Make(map));
+        return ReplayMapConstSP();
+    }
+};
 
 /**
 ****************************************************************************
@@ -61,7 +205,7 @@ public:
 
     SPI_DECLARE_OBJECT_TYPE(ReplayAction);
 
-    typedef SPI_NAMESPACE::ReplayAction const* inner_type;
+    typedef spi_boost::intrusive_ptr< SPI_NAMESPACE::ReplayAction const > inner_type;
     inner_type get_inner() const;
     static inner_type get_inner(const outer_type& o);
 
@@ -93,23 +237,26 @@ class REPLAY_IMPORT ReplayFunctionAction : public ReplayAction
 {
 public:
     static ReplayFunctionActionConstSP Make(
-        const spi::MapObjectSP& inputs,
-        const spi::MapObjectSP& output);
+        const ReplayMapConstSP& inputs,
+        const ReplayMapConstSP& output,
+        const std::string& location);
 
     /** Use New when calling the constructor direct from the add-in level */
     static ReplayFunctionActionConstSP New(
-        const spi::MapObjectSP& inputs,
-        const spi::MapObjectSP& output);
+        const ReplayMapConstSP& inputs,
+        const ReplayMapConstSP& output,
+        const std::string& location);
 
     /* public accessor methods */
-    spi::MapObjectSP inputs() const;
-    spi::MapObjectSP output() const;
+    ReplayMapConstSP inputs() const;
+    ReplayMapConstSP output() const;
+    std::string location() const;
 
     typedef spi::ObjectSmartPtr<ReplayFunctionAction> outer_type; 
 
     SPI_DECLARE_OBJECT_TYPE(ReplayFunctionAction);
 
-    typedef SPI_NAMESPACE::ReplayFunctionAction const* inner_type;
+    typedef spi_boost::intrusive_ptr< SPI_NAMESPACE::ReplayFunctionAction const > inner_type;
     inner_type get_inner() const;
     static inner_type get_inner(const outer_type& o);
 
@@ -127,8 +274,9 @@ protected:
 private:
 
     static inner_type make_inner(
-        const spi::MapObjectSP& inputs,
-        const spi::MapObjectSP& output);
+        const ReplayMapConstSP& inputs,
+        const ReplayMapConstSP& output,
+        const std::string& location);
 
     /* shared pointer to implementation */
     spi_boost::intrusive_ptr< SPI_NAMESPACE::ReplayFunctionAction const > inner_value;
@@ -143,20 +291,20 @@ class REPLAY_IMPORT ReplayObjectAction : public ReplayAction
 {
 public:
     static ReplayObjectActionConstSP Make(
-        const spi::MapObjectSP& inputs);
+        const ReplayMapConstSP& inputs);
 
     /** Use New when calling the constructor direct from the add-in level */
     static ReplayObjectActionConstSP New(
-        const spi::MapObjectSP& inputs);
+        const ReplayMapConstSP& inputs);
 
     /* public accessor methods */
-    spi::MapObjectSP inputs() const;
+    ReplayMapConstSP inputs() const;
 
     typedef spi::ObjectSmartPtr<ReplayObjectAction> outer_type; 
 
     SPI_DECLARE_OBJECT_TYPE(ReplayObjectAction);
 
-    typedef SPI_NAMESPACE::ReplayObjectAction const* inner_type;
+    typedef spi_boost::intrusive_ptr< SPI_NAMESPACE::ReplayObjectAction const > inner_type;
     inner_type get_inner() const;
     static inner_type get_inner(const outer_type& o);
 
@@ -174,7 +322,7 @@ protected:
 private:
 
     static inner_type make_inner(
-        const spi::MapObjectSP& inputs);
+        const ReplayMapConstSP& inputs);
 
     /* shared pointer to implementation */
     spi_boost::intrusive_ptr< SPI_NAMESPACE::ReplayObjectAction const > inner_value;
@@ -247,7 +395,9 @@ class REPLAY_IMPORT ReplayLog : public spi::Object
 {
 public:
     static ReplayLogConstSP Make(
-        const std::vector<spi::MapObjectSP>& items);
+        const std::vector<spi::MapObjectSP>& items,
+        const std::vector<std::string>& comments,
+        const std::vector<std::string>& serviceNames);
 
     /**
     ************************************************************************
@@ -271,6 +421,9 @@ public:
 
     /* public accessor methods */
     std::vector<spi::MapObjectSP> items() const;
+    std::vector<std::string> comments() const;
+    std::vector<std::string> serviceNames() const;
+    std::vector<ReplayActionConstSP> actions() const;
 
     typedef spi::ObjectSmartPtr<ReplayLog> outer_type; 
 
@@ -293,7 +446,9 @@ protected:
 private:
 
     static inner_type make_inner(
-        const std::vector<spi::MapObjectSP>& items);
+        const std::vector<spi::MapObjectSP>& items,
+        const std::vector<std::string>& comments,
+        const std::vector<std::string>& serviceNames);
 
     /* shared pointer to implementation */
     spi_boost::intrusive_ptr< SPI_NAMESPACE::ReplayLog > inner_value;

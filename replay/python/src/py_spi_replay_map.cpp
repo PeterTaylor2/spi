@@ -39,10 +39,10 @@
 
 #include "spi_replay_map.hpp"
 
-PyObject* py_spi_replay_MapClassName(PyObject* self, PyObject* args, PyObject* kwargs)
+PyObject* py_spi_replay_version(PyObject* self, PyObject* args, PyObject* kwargs)
 {
     static spi::FunctionCaller* func = 0;
-    spi::PythonTimer py_timer(get_python_service(), "MapClassName");
+    spi::PythonTimer py_timer(get_python_service(), "version");
     try
     {
         if (!func)
@@ -51,87 +51,6 @@ PyObject* py_spi_replay_MapClassName(PyObject* self, PyObject* args, PyObject* k
         const spi::InputValues& iv = spi::pyGetInputValues(func, args, kwargs);
         spi::Value output = spi::CallInContext(func, iv, get_input_context());
         return spi::pyoFromValue(output);
-    }
-    catch (spi::PyException&)
-    {
-        return NULL;
-    }
-    catch (std::exception &e)
-    {
-        return spi::pyExceptionHandler(e.what());
-    }
-    catch (...)
-    {
-        return spi::pyExceptionHandler("Unknown exception");
-    }
-}
-
-PyObject* py_spi_replay_MapFieldNames(PyObject* self, PyObject* args, PyObject* kwargs)
-{
-    static spi::FunctionCaller* func = 0;
-    spi::PythonTimer py_timer(get_python_service(), "MapFieldNames");
-    try
-    {
-        if (!func)
-            func = get_function_caller(py_timer.Name());
-
-        const spi::InputValues& iv = spi::pyGetInputValues(func, args, kwargs);
-        spi::Value output = spi::CallInContext(func, iv, get_input_context());
-        return spi::pyoFromValue(output);
-    }
-    catch (spi::PyException&)
-    {
-        return NULL;
-    }
-    catch (std::exception &e)
-    {
-        return spi::pyExceptionHandler(e.what());
-    }
-    catch (...)
-    {
-        return spi::pyExceptionHandler("Unknown exception");
-    }
-}
-
-PyObject* py_spi_replay_MapRef(PyObject* self, PyObject* args, PyObject* kwargs)
-{
-    static spi::FunctionCaller* func = 0;
-    spi::PythonTimer py_timer(get_python_service(), "MapRef");
-    try
-    {
-        if (!func)
-            func = get_function_caller(py_timer.Name());
-
-        const spi::InputValues& iv = spi::pyGetInputValues(func, args, kwargs);
-        spi::Value output = spi::CallInContext(func, iv, get_input_context());
-        return spi::pyoFromValue(output);
-    }
-    catch (spi::PyException&)
-    {
-        return NULL;
-    }
-    catch (std::exception &e)
-    {
-        return spi::pyExceptionHandler(e.what());
-    }
-    catch (...)
-    {
-        return spi::pyExceptionHandler("Unknown exception");
-    }
-}
-
-PyObject* py_spi_replay_MapGetValue(PyObject* self, PyObject* args, PyObject* kwargs)
-{
-    static spi::FunctionCaller* func = 0;
-    spi::PythonTimer py_timer(get_python_service(), "MapGetValue");
-    try
-    {
-        if (!func)
-            func = get_function_caller(py_timer.Name());
-
-        const spi::InputValues& iv = spi::pyGetInputValues(func, args, kwargs);
-        spi::Value output = spi::CallInContext(func, iv, get_input_context());
-        return spi::pyoFromMultiValue(output, 2);
     }
     catch (spi::PyException&)
     {
@@ -151,28 +70,10 @@ void py_spi_replay_map_update_functions(spi::PythonService* svc)
 {
     svc->SetNamespace("");
 
-    /* MapClassName */
-    svc->AddFunction("MapClassName",
-        (PyCFunction)py_spi_replay_MapClassName,
-        "MapClassName(m)",
-        METH_VARARGS | METH_KEYWORDS);
-
-    /* MapFieldNames */
-    svc->AddFunction("MapFieldNames",
-        (PyCFunction)py_spi_replay_MapFieldNames,
-        "MapFieldNames(m)",
-        METH_VARARGS | METH_KEYWORDS);
-
-    /* MapRef */
-    svc->AddFunction("MapRef",
-        (PyCFunction)py_spi_replay_MapRef,
-        "MapRef(m)",
-        METH_VARARGS | METH_KEYWORDS);
-
-    /* MapGetValue */
-    svc->AddFunction("MapGetValue",
-        (PyCFunction)py_spi_replay_MapGetValue,
-        "MapGetValue(m,name)\n\nReturns the value and the value type for a name in a Map.",
+    /* version */
+    svc->AddFunction("version",
+        (PyCFunction)py_spi_replay_version,
+        "version()",
         METH_VARARGS | METH_KEYWORDS);
 }
 

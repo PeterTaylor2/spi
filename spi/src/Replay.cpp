@@ -143,15 +143,15 @@ namespace {
     // keep track of objects seen for the first time in input
     void findObjectActions(
         const MapConstSP& aMap,
-        std::vector<ReplayActionSP>& actions);
+        std::vector<ReplayActionConstSP>& actions);
 
     void addObjectAction(
         const MapConstSP& aMap,
-        std::vector<ReplayActionSP>& actions)
+        std::vector<ReplayActionConstSP>& actions)
     {
         findObjectActions(aMap, actions);
 
-        ReplayActionSP action(new ReplayObjectAction(aMap));
+        ReplayActionConstSP action(new ReplayObjectAction(aMap));
         actions.push_back(action);
     }
 
@@ -166,7 +166,7 @@ namespace {
 
     void findObjectActionsFromValue(
         const Value& value,
-        std::vector<ReplayActionSP>& actions)
+        std::vector<ReplayActionConstSP>& actions)
     {
         switch(value.getType())
         {
@@ -199,7 +199,7 @@ namespace {
 
     void findObjectActions(
         const MapConstSP& aMap,
-        std::vector<ReplayActionSP>& actions)
+        std::vector<ReplayActionConstSP>& actions)
     {
         const std::vector<std::string> names = aMap->FieldNames();
         size_t nbNames = names.size();
@@ -344,15 +344,17 @@ namespace {
 */
 ReplayFunctionAction::ReplayFunctionAction(
     const MapConstSP& inputs,
-    const MapConstSP& output)
+    const MapConstSP& output,
+    const std::string& location)
     :
     m_inputs(inputs),
-    m_output(output)
+    m_output(output),
+    m_location(location)
 {}
 
 void ReplayFunctionAction::execute(
     const ServiceSP& svc,
-    const ObjectRefCacheSP& cache)
+    const ObjectRefCacheSP& cache) const
 {
     ObjectMap objMap(m_inputs);
     ObjectConstSP obj = svc->object_from_map(&objMap, cache);
@@ -420,14 +422,19 @@ std::string ReplayFunctionAction::description() const
     return spi_util::StringFormat("FUNCTION: %s", m_inputs->ClassName().c_str());
 }
 
-const MapConstSP & ReplayFunctionAction::Inputs() const
+const MapConstSP & ReplayFunctionAction::inputs() const
 {
     return m_inputs;
 }
 
-const MapConstSP & ReplayFunctionAction::Output() const
+const MapConstSP & ReplayFunctionAction::output() const
 {
     return m_output;
+}
+
+const std::string& ReplayFunctionAction::location() const
+{
+    return m_location;
 }
 
 /*
@@ -443,7 +450,7 @@ ReplayObjectAction::ReplayObjectAction(
 
 void ReplayObjectAction::execute(
     const ServiceSP& svc,
-    const ObjectRefCacheSP& cache)
+    const ObjectRefCacheSP& cache) const
 {
     ObjectMap objMap(m_inputs);
     bool isLogging = svc->is_logging();
@@ -471,7 +478,7 @@ std::string ReplayObjectAction::description() const
     return spi_util::StringFormat("OBJECT: %s", m_inputs->ClassName().c_str());
 }
 
-const MapConstSP & ReplayObjectAction::Inputs() const
+const MapConstSP & ReplayObjectAction::inputs() const
 {
     return m_inputs;
 }
@@ -490,10 +497,13 @@ ReplayLog::ReplayLog()
 {}
 
 ReplayLog::ReplayLog(
-    const std::vector<MapConstSP>& items)
+    const std::vector<MapConstSP>& items,
+    const std::vector<std::string>& comments,
+    const std::vector<std::string>& serviceNames)
     :
     m_items(items),
-    m_actions()
+    m_comments(comments),
+    m_serviceNames(serviceNames)
 {}
 
 ReplayLog::~ReplayLog()
@@ -594,6 +604,31 @@ ReplayLogSP ReplayLog::Read(const std::string& infilename, bool verbose)
     return ReplayLog::Read(infilename.c_str(), istr, verbose);
 }
 
+namespace
+{
+    void CommentHandler(
+        const std::string& token,
+        std::vector<std::string>* serviceNames,
+        std::string* lastComment)
+    {
+        if (token[0] != '#')
+            return;
+
+        std::string comment = spi_util::StringStrip(token.substr(1));
+
+        if (spi_util::StringStartsWith(comment, "Service:"))
+        {
+            std::string serviceName = spi_util::StringStrip(comment.substr(8));
+            serviceNames->push_back(serviceName);
+        }
+        else
+        {
+            if (!comment.empty())
+                *lastComment = comment;
+        }
+    }
+}
+
 ReplayLogSP ReplayLog::Read(const char* streamName, std::istream& istr, bool verbose)
 {
     ReplayLogSP output(new ReplayLog());
@@ -604,8 +639,15 @@ ReplayLogSP ReplayLog::Read(const char* streamName, std::istream& istr, bool ver
     MapReader reader(streamName, contents.c_str());
     std::string token;
     MapReader::TokenType tokenType;
+    std::string lastComment;
 
-    bool moreTokens = reader.read(token, tokenType);
+    bool moreTokens = reader.read(token, tokenType, true);
+    while (moreTokens && tokenType == MapReader::COMMENT)
+    {
+        CommentHandler(token, &p->m_serviceNames, &lastComment);
+        moreTokens = reader.read(token, tokenType, true);
+    }
+
     int lastGoodLine = 0;
     int numItems = 0;
     try
@@ -616,6 +658,8 @@ ReplayLogSP ReplayLog::Read(const char* streamName, std::istream& istr, bool ver
 
             MapSP aMap = ReadMap(&reader);
             p->m_items.push_back(aMap);
+            p->m_comments.push_back(lastComment);
+            lastComment.clear();
 
             lastGoodLine = reader.lineno();
             ++numItems;
@@ -623,7 +667,12 @@ ReplayLogSP ReplayLog::Read(const char* streamName, std::istream& istr, bool ver
             {
                 std::cout << "Items: " << numItems << " Lines: " << lastGoodLine << std::endl;
             }
-            moreTokens = reader.read(token, tokenType);
+            moreTokens = reader.read(token, tokenType, true);
+            while (moreTokens && tokenType == MapReader::COMMENT)
+            {
+                CommentHandler(token, &p->m_serviceNames, &lastComment);
+                moreTokens = reader.read(token, tokenType, true);
+            }
         }
     }
     catch (std::exception& e)
@@ -640,7 +689,17 @@ const std::vector<MapConstSP>& ReplayLog::items() const
     return m_items;
 }
 
-const std::vector<ReplayActionSP>& ReplayLog::actions()
+const std::vector<std::string>& ReplayLog::comments() const
+{
+    return m_comments;
+}
+
+const std::vector<std::string>& ReplayLog::serviceNames() const
+{
+    return m_serviceNames;
+}
+
+const std::vector<ReplayActionConstSP>& ReplayLog::actions()
 {
     findActions();
     return m_actions;
@@ -658,6 +717,7 @@ void ReplayLog::findActions()
     {
         const MapConstSP&  item      = m_items[i];
         const std::string& className = item->ClassName();
+        const std::string& comment = i < m_comments.size() ? m_comments[i] : std::string();
         if (className.empty())
         {
             continue;
@@ -680,7 +740,7 @@ void ReplayLog::findActions()
                 // no output - possibly a warning rather an error
             }
         }
-        ReplayActionSP action(new ReplayFunctionAction(inputs, output));
+        ReplayActionConstSP action(new ReplayFunctionAction(inputs, output, comment));
         m_actions.push_back(action);
     }
 }

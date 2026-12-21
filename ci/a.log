@@ -1,4 +1,3 @@
-# Log file for testing spi_replay
 clib.AddDateInterval {
  startDate = 2022-05-03
  ivl = DateInterval {

@@ -44,6 +44,16 @@ void py_spi_replay_replay_update_functions(spi::PythonService* svc);
 extern "C"
 {
 
+PyObject* py_spi_replay_ReplayError_Coerce(PyObject* self, PyObject* args);
+
+PyObject* py_spi_replay_ReplayObjectRef_Coerce(PyObject* self, PyObject* args);
+
+PyObject* py_spi_replay_ReplayMap_Coerce(PyObject* self, PyObject* args);
+
+PyObject* py_spi_replay_ReplayMap_get(PyObject* self, PyObject* args, PyObject* kwargs);
+
+PyObject* py_spi_replay_ReplayMap_getType(PyObject* self, PyObject* args, PyObject* kwargs);
+
 PyObject* py_spi_replay_ReplayAction_Coerce(PyObject* self, PyObject* args);
 
 PyObject* py_spi_replay_ReplayFunctionAction_Coerce(PyObject* self, PyObject* args);
@@ -61,6 +71,14 @@ PyObject* py_spi_replay_ReplayLog_Coerce(PyObject* self, PyObject* args);
 PyObject* py_spi_replay_ReplayLog_generateCode(PyObject* self, PyObject* args, PyObject* kwargs);
 
 PyObject* py_spi_replay_ReplayLog_Read(PyObject* self, PyObject* args, PyObject* kwargs);
+
+PyObject* py_spi_replay_MapClassName(PyObject* self, PyObject* args, PyObject* kwargs);
+
+PyObject* py_spi_replay_MapFieldNames(PyObject* self, PyObject* args, PyObject* kwargs);
+
+PyObject* py_spi_replay_MapRef(PyObject* self, PyObject* args, PyObject* kwargs);
+
+PyObject* py_spi_replay_MapGetValue(PyObject* self, PyObject* args, PyObject* kwargs);
 
 } /* end of extern "C" */
 

@@ -34,6 +34,17 @@
 
 SPI_REPLAY_BEGIN_NAMESPACE
 
+class ReplayMap_Helper
+{
+public:
+    static spi::Variant get(
+        const ReplayMapConstSP& self,
+        const std::string& name);
+    static SPI_NAMESPACE::Value::Type getType(
+        const ReplayMapConstSP& self,
+        const std::string& name);
+};
+
 class ReplayAction_Helper
 {
 public:
@@ -42,14 +53,11 @@ public:
 class ReplayFunctionAction_Helper
 {
 public:
-    static spi::MapConstSP get_inputs(const ReplayFunctionAction* o);
-    static spi::MapConstSP get_output(const ReplayFunctionAction* o);
 };
 
 class ReplayObjectAction_Helper
 {
 public:
-    static spi::MapConstSP get_inputs(const ReplayObjectAction* o);
 };
 
 class ReplayCodeGenerator_Helper
@@ -57,10 +65,10 @@ class ReplayCodeGenerator_Helper
 public:
     static void GenerateFunction(
         const spi_boost::intrusive_ptr< SPI_NAMESPACE::ReplayCodeGenerator >& self,
-        SPI_NAMESPACE::ReplayFunctionAction const* action);
+        const spi_boost::intrusive_ptr< SPI_NAMESPACE::ReplayFunctionAction const >& action);
     static void GenerateObject(
         const spi_boost::intrusive_ptr< SPI_NAMESPACE::ReplayCodeGenerator >& self,
-        SPI_NAMESPACE::ReplayObjectAction const* action);
+        const spi_boost::intrusive_ptr< SPI_NAMESPACE::ReplayObjectAction const >& action);
 };
 
 class ReplayLog_Helper
@@ -72,7 +80,23 @@ public:
     static spi_boost::intrusive_ptr< SPI_NAMESPACE::ReplayLog > Read(
         const std::string& infilename);
     static std::vector<spi::MapConstSP> get_items(const ReplayLog* o);
+    static std::vector< spi_boost::intrusive_ptr< SPI_NAMESPACE::ReplayAction const > > get_actions(const ReplayLog* o);
 };
+
+std::string MapClassName_Helper(
+    const ReplayMapConstSP& rm);
+
+std::vector<std::string> MapFieldNames_Helper(
+    const ReplayMapConstSP& rm);
+
+int MapRef_Helper(
+    const ReplayMapConstSP& rm);
+
+void MapGetValue_Helper(
+    const ReplayMapConstSP& rm,
+    const std::string& name,
+    spi::Variant& value,
+    ValueType& valueType);
 
 void replay_register_object_types(const spi::ServiceSP& svc);
 

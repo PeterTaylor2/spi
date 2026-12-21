@@ -36,13 +36,233 @@ SPI_REPLAY_BEGIN_NAMESPACE
 
 /*
 ****************************************************************************
+* Implementation of ReplayError
+****************************************************************************
+*/
+ReplayErrorConstSP ReplayError::New(
+    const std::string& error)
+{
+  SPI_PROFILE("spi_replay.ReplayError");
+  replay_begin_function();
+  try
+  {
+
+    auto _obj = Make(error);
+
+    replay_end_function();
+
+    return _obj;
+  }
+  catch (std::exception& e)
+  { throw replay_catch_exception("ReplayError", e); }
+  catch (...)
+  { throw replay_catch_all("ReplayError"); }
+}
+
+ReplayErrorConstSP ReplayError::Make(
+    const std::string& error)
+{
+    return ReplayErrorConstSP(
+        new ReplayError(error));
+}
+
+ReplayError::ReplayError(
+    const std::string& error)
+    :
+    m_error(error)
+{}
+
+std::string ReplayError::error() const
+{
+    return m_error;
+}
+
+/*
+****************************************************************************
+* Implementation of ReplayObjectRef
+****************************************************************************
+*/
+ReplayObjectRefConstSP ReplayObjectRef::New(
+    int ref)
+{
+  SPI_PROFILE("spi_replay.ReplayObjectRef");
+  replay_begin_function();
+  try
+  {
+
+    auto _obj = Make(ref);
+
+    replay_end_function();
+
+    return _obj;
+  }
+  catch (std::exception& e)
+  { throw replay_catch_exception("ReplayObjectRef", e); }
+  catch (...)
+  { throw replay_catch_all("ReplayObjectRef"); }
+}
+
+ReplayObjectRefConstSP ReplayObjectRef::Make(
+    int ref)
+{
+    return ReplayObjectRefConstSP(
+        new ReplayObjectRef(ref));
+}
+
+ReplayObjectRef::ReplayObjectRef(
+    int ref)
+    :
+    m_ref(ref)
+{}
+
+int ReplayObjectRef::ref() const
+{
+    return m_ref;
+}
+
+/*
+****************************************************************************
+* Implementation of ReplayMap
+****************************************************************************
+*/
+ReplayMapConstSP ReplayMap::New(
+    const spi::MapObjectSP& m)
+{
+  SPI_PROFILE("spi_replay.ReplayMap");
+  replay_begin_function();
+  try
+  {
+
+    auto _obj = Make(m);
+
+    replay_end_function();
+
+    return _obj;
+  }
+  catch (std::exception& e)
+  { throw replay_catch_exception("ReplayMap", e); }
+  catch (...)
+  { throw replay_catch_all("ReplayMap"); }
+}
+
+ReplayMapConstSP ReplayMap::Make(
+    const spi::MapObjectSP& m)
+{
+    return ReplayMapConstSP(
+        new ReplayMap(m));
+}
+
+ReplayMap::ReplayMap(
+    const spi::MapObjectSP& m)
+    :
+    m_m(m)
+{}
+
+spi::Variant ReplayMap::get(
+    const std::string& name) const
+{
+  replay_begin_function();
+  SPI_PROFILE("spi_replay.ReplayMap.get");
+  try
+  {
+    ReplayMapConstSP self(this);
+    const spi::Variant& i_result = ReplayMap_Helper::get(self, name);
+    clear_public_map();
+
+    replay_end_function();
+
+    return i_result;
+  }
+  catch (std::exception& e)
+  { throw replay_catch_exception("ReplayMap.get", e); }
+  catch (...)
+  { throw replay_catch_all("ReplayMap.get"); }
+}
+
+spi::Variant ReplayMap_Helper::get(
+    const ReplayMapConstSP& in_self,
+    const std::string& name)
+{
+    const ReplayMap* self = in_self.get();
+
+    spi::Value v = self->map()->GetValue(name);
+
+    switch (v.getType())
+    {
+    case spi::Value::ERROR:
+        return spi::Value(ReplayError::Make(v.getError()));
+    case spi::Value::OBJECT_REF:
+        return spi::Value(ReplayObjectRef::Make(v.getObjectRef()));
+    case spi::Value::MAP:
+        return spi::Value(ReplayMap::MakeFromMap(v.getMap()));
+    default:
+        //std::cout << name << ": " << spi::Value::TypeToString(v.getType()) << " NOT CONVERTED" << std::endl;
+        break;
+    }
+    return v;
+}
+
+ValueType ReplayMap::getType(
+    const std::string& name) const
+{
+  replay_begin_function();
+  SPI_PROFILE("spi_replay.ReplayMap.getType");
+  try
+  {
+    ReplayMapConstSP self(this);
+    SPI_NAMESPACE::Value::Type i_result = ReplayMap_Helper::getType(self, name);
+    ValueType o_result = ValueType_convert_out(i_result);
+    clear_public_map();
+
+    replay_end_function();
+
+    return o_result;
+  }
+  catch (std::exception& e)
+  { throw replay_catch_exception("ReplayMap.getType", e); }
+  catch (...)
+  { throw replay_catch_all("ReplayMap.getType"); }
+}
+
+SPI_NAMESPACE::Value::Type ReplayMap_Helper::getType(
+    const ReplayMapConstSP& in_self,
+    const std::string& name)
+{
+    const ReplayMap* self = in_self.get();
+
+    spi::Value v = self->map()->GetValue(name);
+    return v.getType();
+}
+
+spi::MapObjectSP ReplayMap::m() const
+{
+    return m_m;
+}
+
+std::string ReplayMap::className() const
+{
+    return map()->ClassName();
+}
+
+std::vector<std::string> ReplayMap::fieldNames() const
+{
+    return map()->FieldNames();
+}
+
+int ReplayMap::ref() const
+{
+    return map()->GetRef();
+}
+
+/*
+****************************************************************************
 * Implementation of ReplayAction
 ****************************************************************************
 */
 
 ReplayAction::inner_type ReplayAction::get_inner() const
 {
-    return inner_value.get();
+    return inner_value;
 }
 
 ReplayAction::inner_type ReplayAction::get_inner(const ReplayAction::outer_type& o)
@@ -83,14 +303,15 @@ ReplayActionConstSP ReplayAction::Wrap(const inner_type& inner)
 ****************************************************************************
 */
 ReplayFunctionActionConstSP ReplayFunctionAction::New(
-    const spi::MapObjectSP& inputs,
-    const spi::MapObjectSP& output)
+    const ReplayMapConstSP& inputs,
+    const ReplayMapConstSP& output,
+    const std::string& location)
 {
   SPI_PROFILE("spi_replay.ReplayFunctionAction");
   replay_begin_function();
   try
   {
-    ReplayFunctionActionConstSP _obj = Make(inputs, output);
+    ReplayFunctionActionConstSP _obj = Make(inputs, output, location);
 
     replay_end_function();
 
@@ -103,12 +324,13 @@ ReplayFunctionActionConstSP ReplayFunctionAction::New(
 }
 
 ReplayFunctionActionConstSP ReplayFunctionAction::Make(
-    const spi::MapObjectSP& inputs,
-    const spi::MapObjectSP& output)
+    const ReplayMapConstSP& inputs,
+    const ReplayMapConstSP& output,
+    const std::string& location)
 {
   try
   {
-    inner_type self = make_inner(inputs, output);
+    inner_type self = make_inner(inputs, output, location);
     return Wrap(self);
   }
   catch (std::exception& e)
@@ -118,22 +340,24 @@ ReplayFunctionActionConstSP ReplayFunctionAction::Make(
 }
 
 ReplayFunctionAction::inner_type ReplayFunctionAction::make_inner(
-    const spi::MapObjectSP& inputs,
-    const spi::MapObjectSP& output)
+    const ReplayMapConstSP& o_inputs,
+    const ReplayMapConstSP& o_output,
+    const std::string& o_location)
 {
-    spi::MapConstSP i_inputs;
-    spi::MapConstSP i_output;
 
-    i_inputs = spi::MapObject::get_inner(inputs);
-    i_output = spi::MapObject::get_inner(output);
-    ReplayFunctionAction::inner_type self (new SPI_NAMESPACE::ReplayFunctionAction(
-        i_inputs, i_output));
-    return self;
+    const ReplayMapConstSP& inputs = o_inputs;
+    const ReplayMapConstSP& output = o_output;
+    const std::string& location = o_location;
+
+    return ReplayFunctionAction::inner_type(new SPI_NAMESPACE::ReplayFunctionAction(
+        inputs->map(),
+        output->map(),
+        location));
 }
 
 ReplayFunctionAction::inner_type ReplayFunctionAction::get_inner() const
 {
-    return inner_value.get();
+    return inner_value;
 }
 
 ReplayFunctionAction::inner_type ReplayFunctionAction::get_inner(const ReplayFunctionAction::outer_type& o)
@@ -155,7 +379,7 @@ ReplayFunctionAction::~ReplayFunctionAction()
 
 ReplayActionConstSP ReplayFunctionAction::BaseWrap(const ReplayAction::inner_type& baseInner)
 {
-    inner_type inner = dynamic_cast<inner_type>(baseInner);
+    inner_type inner = spi_boost::dynamic_pointer_cast< SPI_NAMESPACE::ReplayFunctionAction const >(baseInner);
     if (!inner)
         return ReplayActionConstSP();
     return Wrap(inner);
@@ -170,31 +394,28 @@ ReplayFunctionActionConstSP ReplayFunctionAction::Wrap(const inner_type& inner)
 
 ReplayFunctionAction::ReplayFunctionAction(const inner_type& inner)
 {
-    set_inner(spi_boost::intrusive_ptr< SPI_NAMESPACE::ReplayFunctionAction const >(inner));
+    set_inner(inner);
 }
 
-spi::MapObjectSP ReplayFunctionAction::inputs() const
+ReplayMapConstSP ReplayFunctionAction::inputs() const
 {
-    spi::MapConstSP i_value = ReplayFunctionAction_Helper::get_inputs(this);
-    return spi::MapObject::Make(i_value);
+    inner_type self = get_inner();
+
+    return ReplayMap::MakeFromMap(self->inputs());
 }
 
-spi::MapConstSP ReplayFunctionAction_Helper::get_inputs(const ReplayFunctionAction* o)
+ReplayMapConstSP ReplayFunctionAction::output() const
 {
-    ReplayFunctionAction::inner_type self = o->get_inner();
-    return self->Inputs();
+    inner_type self = get_inner();
+
+    return ReplayMap::MakeFromMap(self->output());
 }
 
-spi::MapObjectSP ReplayFunctionAction::output() const
+std::string ReplayFunctionAction::location() const
 {
-    spi::MapConstSP i_value = ReplayFunctionAction_Helper::get_output(this);
-    return spi::MapObject::Make(i_value);
-}
+    inner_type self = get_inner();
 
-spi::MapConstSP ReplayFunctionAction_Helper::get_output(const ReplayFunctionAction* o)
-{
-    ReplayFunctionAction::inner_type self = o->get_inner();
-    return self->Output();
+    return self->location();
 }
 
 /*
@@ -203,7 +424,7 @@ spi::MapConstSP ReplayFunctionAction_Helper::get_output(const ReplayFunctionActi
 ****************************************************************************
 */
 ReplayObjectActionConstSP ReplayObjectAction::New(
-    const spi::MapObjectSP& inputs)
+    const ReplayMapConstSP& inputs)
 {
   SPI_PROFILE("spi_replay.ReplayObjectAction");
   replay_begin_function();
@@ -222,7 +443,7 @@ ReplayObjectActionConstSP ReplayObjectAction::New(
 }
 
 ReplayObjectActionConstSP ReplayObjectAction::Make(
-    const spi::MapObjectSP& inputs)
+    const ReplayMapConstSP& inputs)
 {
   try
   {
@@ -236,19 +457,18 @@ ReplayObjectActionConstSP ReplayObjectAction::Make(
 }
 
 ReplayObjectAction::inner_type ReplayObjectAction::make_inner(
-    const spi::MapObjectSP& inputs)
+    const ReplayMapConstSP& o_inputs)
 {
-    spi::MapConstSP i_inputs;
 
-    i_inputs = spi::MapObject::get_inner(inputs);
-    ReplayObjectAction::inner_type self (new SPI_NAMESPACE::ReplayObjectAction(
-        i_inputs));
-    return self;
+    const ReplayMapConstSP& inputs = o_inputs;
+
+    return ReplayObjectAction::inner_type(new SPI_NAMESPACE::ReplayObjectAction(
+        inputs->map()));
 }
 
 ReplayObjectAction::inner_type ReplayObjectAction::get_inner() const
 {
-    return inner_value.get();
+    return inner_value;
 }
 
 ReplayObjectAction::inner_type ReplayObjectAction::get_inner(const ReplayObjectAction::outer_type& o)
@@ -270,7 +490,7 @@ ReplayObjectAction::~ReplayObjectAction()
 
 ReplayActionConstSP ReplayObjectAction::BaseWrap(const ReplayAction::inner_type& baseInner)
 {
-    inner_type inner = dynamic_cast<inner_type>(baseInner);
+    inner_type inner = spi_boost::dynamic_pointer_cast< SPI_NAMESPACE::ReplayObjectAction const >(baseInner);
     if (!inner)
         return ReplayActionConstSP();
     return Wrap(inner);
@@ -285,19 +505,14 @@ ReplayObjectActionConstSP ReplayObjectAction::Wrap(const inner_type& inner)
 
 ReplayObjectAction::ReplayObjectAction(const inner_type& inner)
 {
-    set_inner(spi_boost::intrusive_ptr< SPI_NAMESPACE::ReplayObjectAction const >(inner));
+    set_inner(inner);
 }
 
-spi::MapObjectSP ReplayObjectAction::inputs() const
+ReplayMapConstSP ReplayObjectAction::inputs() const
 {
-    spi::MapConstSP i_value = ReplayObjectAction_Helper::get_inputs(this);
-    return spi::MapObject::Make(i_value);
-}
+    inner_type self = get_inner();
 
-spi::MapConstSP ReplayObjectAction_Helper::get_inputs(const ReplayObjectAction* o)
-{
-    ReplayObjectAction::inner_type self = o->get_inner();
-    return self->Inputs();
+    return ReplayMap::MakeFromMap(self->inputs());
 }
 
 /*
@@ -354,7 +569,7 @@ void ReplayCodeGenerator::GenerateFunction(
   {
     ReplayCodeGeneratorConstSP self(this);
     spi_boost::intrusive_ptr< SPI_NAMESPACE::ReplayCodeGenerator > i_self;
-    SPI_NAMESPACE::ReplayFunctionAction const* i_action;
+    spi_boost::intrusive_ptr< SPI_NAMESPACE::ReplayFunctionAction const > i_action;
 
     SPI_PRE_CONDITION(self);
     i_self = ReplayCodeGenerator::get_inner(self);
@@ -373,7 +588,7 @@ void ReplayCodeGenerator::GenerateFunction(
 
 void ReplayCodeGenerator_Helper::GenerateFunction(
     const spi_boost::intrusive_ptr< SPI_NAMESPACE::ReplayCodeGenerator >& self,
-    SPI_NAMESPACE::ReplayFunctionAction const* action)
+    const spi_boost::intrusive_ptr< SPI_NAMESPACE::ReplayFunctionAction const >& action)
 {
     self->GenerateFunction(action);
 }
@@ -387,7 +602,7 @@ void ReplayCodeGenerator::GenerateObject(
   {
     ReplayCodeGeneratorConstSP self(this);
     spi_boost::intrusive_ptr< SPI_NAMESPACE::ReplayCodeGenerator > i_self;
-    SPI_NAMESPACE::ReplayObjectAction const* i_action;
+    spi_boost::intrusive_ptr< SPI_NAMESPACE::ReplayObjectAction const > i_action;
 
     SPI_PRE_CONDITION(self);
     i_self = ReplayCodeGenerator::get_inner(self);
@@ -406,7 +621,7 @@ void ReplayCodeGenerator::GenerateObject(
 
 void ReplayCodeGenerator_Helper::GenerateObject(
     const spi_boost::intrusive_ptr< SPI_NAMESPACE::ReplayCodeGenerator >& self,
-    SPI_NAMESPACE::ReplayObjectAction const* action)
+    const spi_boost::intrusive_ptr< SPI_NAMESPACE::ReplayObjectAction const >& action)
 {
     self->GenerateObject(action);
 }
@@ -419,12 +634,12 @@ public:
         : self(self)
     {}
 
-    void GenerateFunction ( const SPI_NAMESPACE :: ReplayFunctionAction * action )
+    void GenerateFunction ( const SPI_NAMESPACE :: ReplayFunctionActionConstSP & action )
     {
         self->GenerateFunction(ReplayFunctionAction::Wrap(action));
     }
 
-    void GenerateObject ( const SPI_NAMESPACE :: ReplayObjectAction * action )
+    void GenerateObject ( const SPI_NAMESPACE :: ReplayObjectActionConstSP & action )
     {
         self->GenerateObject(ReplayObjectAction::Wrap(action));
     }
@@ -445,11 +660,13 @@ ReplayCodeGenerator::inner_type ReplayCodeGenerator::get_delegate() const
 ****************************************************************************
 */
 ReplayLogConstSP ReplayLog::Make(
-    const std::vector<spi::MapObjectSP>& items)
+    const std::vector<spi::MapObjectSP>& items,
+    const std::vector<std::string>& comments,
+    const std::vector<std::string>& serviceNames)
 {
   try
   {
-    inner_type self = make_inner(items);
+    inner_type self = make_inner(items, comments, serviceNames);
     return Wrap(self);
   }
   catch (std::exception& e)
@@ -459,13 +676,16 @@ ReplayLogConstSP ReplayLog::Make(
 }
 
 ReplayLog::inner_type ReplayLog::make_inner(
-    const std::vector<spi::MapObjectSP>& items)
+    const std::vector<spi::MapObjectSP>& items,
+    const std::vector<std::string>& comments,
+    const std::vector<std::string>& serviceNames)
 {
     std::vector<spi::MapConstSP> i_items;
 
     for (size_t i_ = 0; i_ < items.size(); ++i_)
         i_items.push_back(spi::MapObject::get_inner(items[i_]));
-    ReplayLog::inner_type self (new SPI_NAMESPACE::ReplayLog(i_items));
+    ReplayLog::inner_type self (new SPI_NAMESPACE::ReplayLog(i_items, comments,
+        serviceNames));
     return self;
 }
 
@@ -579,6 +799,181 @@ std::vector<spi::MapConstSP> ReplayLog_Helper::get_items(const ReplayLog* o)
 {
     ReplayLog::inner_type self = o->get_inner();
     return self->items();
+}
+
+std::vector<std::string> ReplayLog::comments() const
+{
+    inner_type self = get_inner();
+
+    return self->comments();
+}
+
+std::vector<std::string> ReplayLog::serviceNames() const
+{
+    inner_type self = get_inner();
+
+    return self->serviceNames();
+}
+
+std::vector<ReplayActionConstSP> ReplayLog::actions() const
+{
+    const std::vector< spi_boost::intrusive_ptr< SPI_NAMESPACE::ReplayAction const > >& i_values = ReplayLog_Helper::get_actions(this);
+
+    std::vector<ReplayActionConstSP> values;
+
+    for (size_t i_ = 0; i_ < i_values.size(); ++i_)
+        values.push_back(ReplayAction::Wrap(i_values[i_]));
+
+    return values;
+}
+
+std::vector< spi_boost::intrusive_ptr< SPI_NAMESPACE::ReplayAction const > > ReplayLog_Helper::get_actions(const ReplayLog* o)
+{
+    ReplayLog::inner_type self = o->get_inner();
+    return self->actions();
+}
+
+/*
+****************************************************************************
+* DEPRECATED.
+****************************************************************************
+*/
+std::string MapClassName(
+    const ReplayMapConstSP& rm)
+{
+  SPI_PROFILE("spi_replay.MapClassName");
+  replay_begin_function();
+  try
+  {
+    const std::string& i_result = MapClassName_Helper(rm);
+
+    replay_end_function();
+
+    return i_result;
+  }
+  catch (std::exception& e)
+  { throw replay_catch_exception("MapClassName", e); }
+  catch (...)
+  { throw replay_catch_all("MapClassName"); }
+}
+
+std::string MapClassName_Helper(
+    const ReplayMapConstSP& rm)
+{
+    return rm->className();
+}
+
+/*
+****************************************************************************
+* DEPRECATED.
+****************************************************************************
+*/
+std::vector<std::string> MapFieldNames(
+    const ReplayMapConstSP& rm)
+{
+  SPI_PROFILE("spi_replay.MapFieldNames");
+  replay_begin_function();
+  try
+  {
+    const std::vector<std::string>& i_result = MapFieldNames_Helper(rm);
+
+    replay_end_function();
+
+    return i_result;
+  }
+  catch (std::exception& e)
+  { throw replay_catch_exception("MapFieldNames", e); }
+  catch (...)
+  { throw replay_catch_all("MapFieldNames"); }
+}
+
+std::vector<std::string> MapFieldNames_Helper(
+    const ReplayMapConstSP& rm)
+{
+    return rm->fieldNames();
+}
+
+/*
+****************************************************************************
+* DEPRECATED.
+****************************************************************************
+*/
+int MapRef(
+    const ReplayMapConstSP& rm)
+{
+  SPI_PROFILE("spi_replay.MapRef");
+  replay_begin_function();
+  try
+  {
+    int i_result = MapRef_Helper(rm);
+
+    replay_end_function();
+
+    return i_result;
+  }
+  catch (std::exception& e)
+  { throw replay_catch_exception("MapRef", e); }
+  catch (...)
+  { throw replay_catch_all("MapRef"); }
+}
+
+int MapRef_Helper(
+    const ReplayMapConstSP& rm)
+{
+    return rm->ref();
+}
+
+/*
+****************************************************************************
+* DEPRECATED.
+*
+* Returns the value and the value type for a name in a Map.
+*
+* Sometimes the same primitive type is returned for different value types -
+* hence the need to return the value type to distinguish.
+****************************************************************************
+*/
+void MapGetValue(
+    const ReplayMapConstSP& rm,
+    const std::string& name,
+    spi::Variant& value,
+    ValueType& valueType)
+{
+  SPI_PROFILE("spi_replay.MapGetValue");
+  replay_begin_function();
+  try
+  {
+
+    MapGetValue_Helper(rm, name, value, valueType);
+
+    replay_end_function();
+  }
+  catch (std::exception& e)
+  { throw replay_catch_exception("MapGetValue", e); }
+  catch (...)
+  { throw replay_catch_all("MapGetValue"); }
+}
+
+std::tuple< spi::Variant, ValueType > MapGetValue(
+    const ReplayMapConstSP& rm,
+    const std::string& name)
+{
+    spi::Variant value;
+    ValueType valueType;
+
+    MapGetValue(rm, name, value, valueType);
+
+    return std::tie(value, valueType);
+}
+
+void MapGetValue_Helper(
+    const ReplayMapConstSP& rm,
+    const std::string& name,
+    spi::Variant& value,
+    ValueType& valueType)
+{
+    value = rm->get(name);
+    valueType = rm->getType(name);
 }
 
 SPI_REPLAY_END_NAMESPACE

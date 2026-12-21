@@ -58,8 +58,8 @@ class ReplayCodeGenerator : public RefCounter
 {
 public:
     virtual ~ReplayCodeGenerator() {}
-    virtual void GenerateFunction(const ReplayFunctionAction* action) = 0;
-    virtual void GenerateObject(const ReplayObjectAction* action) = 0;
+    virtual void GenerateFunction(const ReplayFunctionActionConstSP& action) = 0;
+    virtual void GenerateObject(const ReplayObjectActionConstSP& action) = 0;
 };
 
 /**
@@ -74,7 +74,7 @@ class SPI_IMPORT ReplayAction : public RefCounter
 public:
     virtual void execute(
         const ServiceSP& svc,
-        const ObjectRefCacheSP& cache) = 0;
+        const ObjectRefCacheSP& cache) const = 0;
 
     virtual void generateCode(ReplayCodeGenerator* generator) const = 0;
     virtual std::string description() const = 0;
@@ -83,18 +83,20 @@ public:
 class SPI_IMPORT ReplayFunctionAction : public ReplayAction
 {
 public:
-    ReplayFunctionAction(const MapConstSP& inputs, const MapConstSP& output);
+    ReplayFunctionAction(const MapConstSP& inputs, const MapConstSP& output, const std::string& location);
     void execute(
         const ServiceSP& svc,
-        const ObjectRefCacheSP& cache) override;
+        const ObjectRefCacheSP& cache) const override;
     void generateCode(ReplayCodeGenerator* generator) const override;
     std::string description() const override;
 
-    const MapConstSP& Inputs() const;
-    const MapConstSP& Output() const;
+    const MapConstSP& inputs() const;
+    const MapConstSP& output() const;
+    const std::string& location() const;
 private:
     MapConstSP m_inputs;
     MapConstSP m_output;
+    std::string m_location;
 };
 
 class SPI_IMPORT ReplayObjectAction : public ReplayAction
@@ -103,11 +105,11 @@ public:
     ReplayObjectAction(const MapConstSP& inputs);
     void execute(
         const ServiceSP& svc,
-        const ObjectRefCacheSP& cache) override;
+        const ObjectRefCacheSP& cache) const override;
     void generateCode(ReplayCodeGenerator* generator) const override;
     std::string description() const override;
 
-    const MapConstSP& Inputs() const;
+    const MapConstSP& inputs() const;
 private:
     MapConstSP  m_inputs;
 };
@@ -118,7 +120,9 @@ private:
 class SPI_IMPORT ReplayLog : public RefCounter
 {
 public:
-    ReplayLog(const std::vector<MapConstSP>& items);
+    ReplayLog(const std::vector<MapConstSP>& items,
+        const std::vector<std::string>& comments, // for each item, the comment preceding it (if any)
+        const std::vector<std::string>& serviceNames);
     ~ReplayLog();
 
     /// <summary>
@@ -172,8 +176,11 @@ public:
     /** returns all the maps in the replay log */
     const std::vector<MapConstSP>& items() const;
 
+    const std::vector<std::string>& comments() const;
+    const std::vector<std::string>& serviceNames() const;
+
     /** returns all the actions in the replay log */
-    const std::vector<ReplayActionSP>& actions();
+    const std::vector<ReplayActionConstSP>& actions();
 
 private:
     ReplayLog();
@@ -181,7 +188,9 @@ private:
     void findActions();
 
     std::vector<MapConstSP>     m_items;
-    std::vector<ReplayActionSP> m_actions;
+    std::vector<std::string>    m_comments;
+    std::vector<std::string>    m_serviceNames;
+    std::vector<ReplayActionConstSP> m_actions;
 
     // prevent copying */
     ReplayLog(const ReplayLog&);

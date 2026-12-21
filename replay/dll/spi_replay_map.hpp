@@ -36,61 +36,10 @@ SPI_REPLAY_BEGIN_NAMESPACE
 /**
 ****************************************************************************
 * No description.
-*
-* @param m
 ****************************************************************************
 */
 REPLAY_IMPORT
-std::string MapClassName(
-    const spi::MapObjectSP& m);
-
-/**
-****************************************************************************
-* No description.
-*
-* @param m
-****************************************************************************
-*/
-REPLAY_IMPORT
-std::vector<std::string> MapFieldNames(
-    const spi::MapObjectSP& m);
-
-/**
-****************************************************************************
-* No description.
-*
-* @param m
-****************************************************************************
-*/
-REPLAY_IMPORT
-int MapRef(
-    const spi::MapObjectSP& m);
-
-/**
-****************************************************************************
-* Returns the value and the value type for a name in a Map.
-*
-* Sometimes the same primitive type is returned for different value types -
-* hence the need to return the value type to distinguish.
-*
-* @param m
-* @param name
-*
-* @output value
-* @output valueType
-****************************************************************************
-*/
-REPLAY_IMPORT
-void MapGetValue(
-    const spi::MapObjectSP& m,
-    const std::string& name,
-    spi::Variant& value,
-    ValueType& valueType);
-
-REPLAY_IMPORT
-std::tuple< spi::Variant, ValueType > MapGetValue(
-    const spi::MapObjectSP& m,
-    const std::string& name);
+std::string version();
 
 SPI_REPLAY_END_NAMESPACE
 

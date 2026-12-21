@@ -252,7 +252,7 @@ void MapReader::returnToken(const std::string& token, TokenType type)
     m_returnedToken = token;
 }
 
-bool MapReader::read(std::string& token, TokenType& type)
+bool MapReader::read(std::string& token, TokenType& type, bool readComments)
 {
     SPI_UTIL_CLOCK_FUNCTION();
 
@@ -267,12 +267,21 @@ bool MapReader::read(std::string& token, TokenType& type)
         return true;
     }
 
-    // skip white space
     skipWhiteSpace();
-    while (*m_ptr == '#')
+    if (!readComments)
     {
-        skipToEOL();
-        skipWhiteSpace();
+        while (*m_ptr == '#')
+        {
+            (void)skipToEOL();
+            skipWhiteSpace();
+        }
+    }
+    else if (*m_ptr == '#')
+    {
+        // this takes you to the beginning of the next line and increments the line number
+        token = skipToEOL();
+        type = COMMENT;
+        return true;
     }
 
     if (!*m_ptr)
@@ -394,8 +403,9 @@ void MapReader::skipWhiteSpace()
     }
 }
 
-void MapReader::skipToEOL()
+std::string MapReader::skipToEOL()
 {
+    const char* start = m_ptr;
     while(*m_ptr && *m_ptr != '\n')
         ++m_ptr;
 
@@ -405,6 +415,9 @@ void MapReader::skipToEOL()
         ++m_lineno;
         ++m_ptr;
     }
+
+    std::string text(start, m_ptr - start);
+    return spi_util::StringStrip(text);
 }
 
 namespace
@@ -810,6 +823,8 @@ Value ReadValue(MapReader* reader, int format)
         throw RuntimeError("Unexpected separator '%c'", token[0]);
     case MapReader::SYMBOL:
         return ValueFromSymbol(token.c_str(), reader, format);
+    case MapReader::COMMENT:
+        throw RuntimeError("Unexpected comment"); // since we skipped the comments
     }
     throw RuntimeError("Unexpected token type %d", (int)type);
 }

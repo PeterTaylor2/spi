@@ -45,14 +45,15 @@ public:
         CHAR,
         SEPARATOR,
         SYMBOL,
-        NONE
+        NONE,
+        COMMENT
     };
 
     MapReader (const std::string& filename,
         const char* contents);
 
     // returns false if there are no more tokens
-    bool read(std::string& token, TokenType& type);
+    bool read(std::string& token, TokenType& type, bool readComments=false);
     int lineno() const;
     const std::string& filename() const;
 
@@ -72,7 +73,7 @@ private:
     TokenType m_returnedType;
 
     void skipWhiteSpace();
-    void skipToEOL();
+    std::string skipToEOL();
 };
 
 SPI_DECLARE_RC_CLASS(Map);

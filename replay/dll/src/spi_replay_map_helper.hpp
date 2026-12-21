@@ -34,20 +34,7 @@
 
 SPI_REPLAY_BEGIN_NAMESPACE
 
-std::string MapClassName_Helper(
-    const spi::MapConstSP& m);
-
-std::vector<std::string> MapFieldNames_Helper(
-    const spi::MapConstSP& m);
-
-int MapRef_Helper(
-    const spi::MapConstSP& m);
-
-void MapGetValue_Helper(
-    const spi::MapConstSP& m,
-    const std::string& name,
-    spi::Variant& value,
-    SPI_NAMESPACE::Value::Type& valueType);
+std::string version_Helper();
 
 void map_register_object_types(const spi::ServiceSP& svc);
 
