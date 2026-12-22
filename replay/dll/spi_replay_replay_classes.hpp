@@ -190,6 +190,26 @@ public:
             return ReplayMap::Make(SPI_NAMESPACE::MapObject::Make(map));
         return ReplayMapConstSP();
     }
+
+    /**
+     * Use this function to convert a scalar value to a scalar value suitable
+     * for use in Replay.
+     */
+    static spi::Value convert_scalar_value(const spi::Value& v)
+    {
+        switch (v.getType())
+        {
+        case spi::Value::ERROR:
+            return spi::Value(ReplayError::Make(v.getError()));
+        case spi::Value::OBJECT_REF:
+            return spi::Value(ReplayObjectRef::Make(v.getObjectRef()));
+        case spi::Value::MAP:
+            return spi::Value(ReplayMap::MakeFromMap(v.getMap()));
+        default:
+            break;
+        }
+        return v;
+    }
 };
 
 /**

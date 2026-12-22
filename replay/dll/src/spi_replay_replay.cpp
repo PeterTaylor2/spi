@@ -187,19 +187,48 @@ spi::Variant ReplayMap_Helper::get(
 
     spi::Value v = self->map()->GetValue(name);
 
-    switch (v.getType())
+    if (v.getType() == spi::Value::ARRAY)
     {
-    case spi::Value::ERROR:
-        return spi::Value(ReplayError::Make(v.getError()));
-    case spi::Value::OBJECT_REF:
-        return spi::Value(ReplayObjectRef::Make(v.getObjectRef()));
-    case spi::Value::MAP:
-        return spi::Value(ReplayMap::MakeFromMap(v.getMap()));
-    default:
-        //std::cout << name << ": " << spi::Value::TypeToString(v.getType()) << " NOT CONVERTED" << std::endl;
-        break;
+        spi::IArrayConstSP array = v.getArray(true);
+
+        size_t size = array->size();
+        const std::vector<size_t>& dimensions = array->dimensions();
+        spi::Value::Type arrayValueType = array->elementType();
+
+        // no need to convert certain types of homogeneous arrays
+        switch (arrayValueType)
+        {
+        case spi::Value::CHAR:
+        case spi::Value::SHORT_STRING:
+        case spi::Value::STRING:
+        case spi::Value::BYTES:
+        case spi::Value::INT:
+        case spi::Value::DOUBLE:
+        case spi::Value::BOOL:
+        case spi::Value::DATE:
+        case spi::Value::DATETIME:
+            return v;
+        default:
+            break;
+        }
+
+        std::vector<spi::Value> values;
+        values.reserve(size);
+
+        for (size_t i = 0; i < size; ++i)
+        {
+            const spi::Value v_i = array->getItem(i);
+            values.push_back(ReplayMap::convert_scalar_value(v_i));
+        }
+
+        spi::IArrayConstSP v_array(new spi::ValueArray(values, dimensions));
+
+        return spi::Value(v_array);
     }
-    return v;
+    else
+    {
+        return ReplayMap::convert_scalar_value(v);
+    }
 }
 
 ValueType ReplayMap::getType(
