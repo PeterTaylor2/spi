@@ -119,6 +119,7 @@ struct Options
     int xlTargetVersion;
 
     void update(const std::string& fn);
+    bool write(const std::string& fn) const;
     void verify() const;
 };
 

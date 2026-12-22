@@ -2114,6 +2114,60 @@ void Options::update(const std::string& fn)
     verify();
 }
 
+bool Options::write(const std::string& fn) const
+{
+    spi_util::JSONMapSP jm(new spi_util::JSONMap);
+
+    // for some reason we don't serialize these fields
+    // bool writeBackup;
+    // bool usePragmaOnce;
+    // std::string license;
+    // bool noGeneratedCodeNotice;
+
+    jm->Insert("funcNameSep", spi_util::JSONValue(funcNameSep));
+
+    jm->Insert("nameAtEnd", spi_util::JSONValue(nameAtEnd));
+    jm->Insert("upperCase", spi_util::JSONValue(upperCase));
+    jm->Insert("nsUpperCase", spi_util::JSONValue(nsUpperCase));
+    jm->Insert("noPrefixObjectFuncs", spi_util::JSONValue(noPrefixObjectFuncs));
+    jm->Insert("noObjectFuncs", spi_util::JSONValue(noObjectFuncs));
+    jm->Insert("attributeFuncs", spi_util::JSONValue(attributeFuncs));
+    jm->Insert("errIsNA", spi_util::JSONValue(errIsNA));
+
+    jm->Insert("helpFunc", spi_util::JSONValue(helpFunc));
+    jm->Insert("helpFuncList", spi_util::JSONValue(helpFuncList));
+    jm->Insert("helpEnum", spi_util::JSONValue(helpEnum));
+    jm->Insert("objectCoerce", spi_util::JSONValue(objectCoerce));
+    jm->Insert("startLogging", spi_util::JSONValue(startLogging));
+    jm->Insert("stopLogging", spi_util::JSONValue(stopLogging));
+    jm->Insert("startTiming", spi_util::JSONValue(startTiming));
+    jm->Insert("stopTiming", spi_util::JSONValue(stopTiming));
+    jm->Insert("clearTimings", spi_util::JSONValue(clearTimings));
+    jm->Insert("getTimings", spi_util::JSONValue(getTimings));
+    jm->Insert("setErrorPopups", spi_util::JSONValue(setErrorPopups));
+    jm->Insert("objectToString", spi_util::JSONValue(objectToString));
+    jm->Insert("objectFromString", spi_util::JSONValue(objectFromString));
+    jm->Insert("objectGet", spi_util::JSONValue(objectGet));
+    jm->Insert("objectPut", spi_util::JSONValue(objectPut));
+    jm->Insert("objectToFile", spi_util::JSONValue(objectToFile));
+    jm->Insert("objectFromFile", spi_util::JSONValue(objectFromFile));
+    jm->Insert("objectCount", spi_util::JSONValue(objectCount));
+    jm->Insert("objectFree", spi_util::JSONValue(objectFree));
+    jm->Insert("objectFreeAll", spi_util::JSONValue(objectFreeAll));
+    jm->Insert("objectList", spi_util::JSONValue(objectList));
+    jm->Insert("objectClassName", spi_util::JSONValue(objectClassName));
+    jm->Insert("objectSHA", spi_util::JSONValue(objectSHA));
+    jm->Insert("objectMake", spi_util::JSONValue(objectMake));
+    jm->Insert("xlTargetVersion", spi_util::JSONValue((double)(xlTargetVersion)));
+
+
+    std::ostringstream ostr;
+    spi_util::JSONValueToStream(ostr, spi_util::JSONValue(jm), false, 1);
+
+    const bool textFormat = false;
+    return writeFileIfChanged(fn.c_str(), ostr.str(), writeBackup, textFormat);
+}
+
 void Options::verify() const
 {
     switch (xlTargetVersion)

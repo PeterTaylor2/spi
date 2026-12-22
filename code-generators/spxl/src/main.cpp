@@ -154,6 +154,7 @@ int main(int argc, char* argv[])
     std::string outfilename;
     std::string outdir;
     std::string indirvba;
+    std::string ofnOptions;
 
     std::string exe("SPXL");
 
@@ -208,6 +209,7 @@ int main(int argc, char* argv[])
         { "usePragmaOnce", "", "Do we use #pragma once for generated header files.\n"
             "If undefined, then header files will have a traditional style #ifndef/#define/#endif\n"
             "mechanism for preventing multiple inclusion."},
+        { "ofnOptions", "", "Name of file where we will write the input options used.", true},
         { "", "w", "Waits at the start - the purpose is to allow a debugger to be attached"},
         { "", "v", "Verbose - this appears to have no effect"},
     };
@@ -303,6 +305,10 @@ int main(int argc, char* argv[])
             {
                 options.xlTargetVersion = spi_util::StringToInt(val);
             }
+            else if (opt == "--ofnOptions")
+            {
+                ofnOptions = val;
+            }
             else
             {
                 std::cerr << "Unrecognised option: " << opt << std::endl;
@@ -343,6 +349,12 @@ int main(int argc, char* argv[])
     try
     {
         int status = run(infilename, outfilename, outdir, indirvba, options, verbose);
+
+        if (!ofnOptions.empty())
+        {
+            options.write(ofnOptions);
+        }
+
         return status;
     }
     catch (std::exception &e)
