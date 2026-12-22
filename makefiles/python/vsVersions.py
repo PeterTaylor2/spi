@@ -147,7 +147,7 @@ def updateFile(name, contents):
         ofp.write(contents)
         ofp.close()
 
-def get_contents():
+def get_contents(update_win32_compiler=False):
     contents = []
 
     vswhere = str(Path(os.environ['ProgramFiles(x86)']) / 'Microsoft Visual Studio/Installer/vswhere.exe')
@@ -195,7 +195,7 @@ def get_contents():
             contents.append("G_%s_REDIST_VERSION=%s" % (compiler, redistVersion))
         except Exception as e:
             print("WARNING:", str(e))
-    if win32_compiler is not None:
+    if win32_compiler is not None and update_win32_compiler:
         contents.append("")
         contents.append("WIN32_COMPILER=%s" % win32_compiler)
         contents.append("G_WIN32_COMPILER=%s" % win32_compiler)
