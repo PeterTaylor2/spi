@@ -44,7 +44,7 @@ def configuration(python_tag):
             make = str(cygwin / 'make.exe')
             args.append("G_NO_MAKE_XLADDIN=1")
             with contextlib.redirect_stdout(output):
-                args += vsVersions.get_contents()
+                args += vsVersions.get_contents(update_win32_compiler=True)
             abi = 'Release'
         else:
             abi = 'Release-' + config
