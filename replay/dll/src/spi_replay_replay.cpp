@@ -305,13 +305,13 @@ ReplayActionConstSP ReplayAction::Wrap(const inner_type& inner)
 ReplayFunctionActionConstSP ReplayFunctionAction::New(
     const ReplayMapConstSP& inputs,
     const ReplayMapConstSP& output,
-    const std::string& location)
+    const std::string& comment)
 {
   SPI_PROFILE("spi_replay.ReplayFunctionAction");
   replay_begin_function();
   try
   {
-    ReplayFunctionActionConstSP _obj = Make(inputs, output, location);
+    ReplayFunctionActionConstSP _obj = Make(inputs, output, comment);
 
     replay_end_function();
 
@@ -326,11 +326,11 @@ ReplayFunctionActionConstSP ReplayFunctionAction::New(
 ReplayFunctionActionConstSP ReplayFunctionAction::Make(
     const ReplayMapConstSP& inputs,
     const ReplayMapConstSP& output,
-    const std::string& location)
+    const std::string& comment)
 {
   try
   {
-    inner_type self = make_inner(inputs, output, location);
+    inner_type self = make_inner(inputs, output, comment);
     return Wrap(self);
   }
   catch (std::exception& e)
@@ -342,17 +342,17 @@ ReplayFunctionActionConstSP ReplayFunctionAction::Make(
 ReplayFunctionAction::inner_type ReplayFunctionAction::make_inner(
     const ReplayMapConstSP& o_inputs,
     const ReplayMapConstSP& o_output,
-    const std::string& o_location)
+    const std::string& o_comment)
 {
 
     const ReplayMapConstSP& inputs = o_inputs;
     const ReplayMapConstSP& output = o_output;
-    const std::string& location = o_location;
+    const std::string& comment = o_comment;
 
     return ReplayFunctionAction::inner_type(new SPI_NAMESPACE::ReplayFunctionAction(
         inputs->map(),
         output->map(),
-        location));
+        comment));
 }
 
 ReplayFunctionAction::inner_type ReplayFunctionAction::get_inner() const
@@ -411,11 +411,11 @@ ReplayMapConstSP ReplayFunctionAction::output() const
     return ReplayMap::MakeFromMap(self->output());
 }
 
-std::string ReplayFunctionAction::location() const
+std::string ReplayFunctionAction::comment() const
 {
     inner_type self = get_inner();
 
-    return self->location();
+    return self->comment();
 }
 
 /*

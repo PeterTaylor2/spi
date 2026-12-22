@@ -345,11 +345,11 @@ namespace {
 ReplayFunctionAction::ReplayFunctionAction(
     const MapConstSP& inputs,
     const MapConstSP& output,
-    const std::string& location)
+    const std::string& comment)
     :
     m_inputs(inputs),
     m_output(output),
-    m_location(location)
+    m_comment(comment)
 {}
 
 void ReplayFunctionAction::execute(
@@ -432,9 +432,9 @@ const MapConstSP & ReplayFunctionAction::output() const
     return m_output;
 }
 
-const std::string& ReplayFunctionAction::location() const
+const std::string& ReplayFunctionAction::comment() const
 {
-    return m_location;
+    return m_comment;
 }
 
 /*

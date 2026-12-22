@@ -239,18 +239,18 @@ public:
     static ReplayFunctionActionConstSP Make(
         const ReplayMapConstSP& inputs,
         const ReplayMapConstSP& output,
-        const std::string& location);
+        const std::string& comment);
 
     /** Use New when calling the constructor direct from the add-in level */
     static ReplayFunctionActionConstSP New(
         const ReplayMapConstSP& inputs,
         const ReplayMapConstSP& output,
-        const std::string& location);
+        const std::string& comment);
 
     /* public accessor methods */
     ReplayMapConstSP inputs() const;
     ReplayMapConstSP output() const;
-    std::string location() const;
+    std::string comment() const;
 
     typedef spi::ObjectSmartPtr<ReplayFunctionAction> outer_type; 
 
@@ -276,7 +276,7 @@ private:
     static inner_type make_inner(
         const ReplayMapConstSP& inputs,
         const ReplayMapConstSP& output,
-        const std::string& location);
+        const std::string& comment);
 
     /* shared pointer to implementation */
     spi_boost::intrusive_ptr< SPI_NAMESPACE::ReplayFunctionAction const > inner_value;

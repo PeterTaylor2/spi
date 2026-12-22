@@ -525,11 +525,11 @@ void ReplayFunctionAction::to_map(
 {
     const ReplayMapConstSP& inputs = this->inputs();
     const ReplayMapConstSP& output = this->output();
-    const std::string& location = this->location();
+    const std::string& comment = this->comment();
 
     obj_map->SetObject("inputs", inputs);
     obj_map->SetObject("output", output);
-    obj_map->SetString("location", location, !public_only && (location.empty()));
+    obj_map->SetString("comment", comment, !public_only && (comment.empty()));
 }
 
 spi::ObjectConstSP ReplayFunctionAction::object_from_map(
@@ -540,10 +540,10 @@ spi::ObjectConstSP ReplayFunctionAction::object_from_map(
         = obj_map->GetInstance<ReplayMap const>("inputs", value_to_object);
     const ReplayMapConstSP& output
         = obj_map->GetInstance<ReplayMap const>("output", value_to_object);
-    const std::string& location
-        = obj_map->GetString("location", true);
+    const std::string& comment
+        = obj_map->GetString("comment", true);
 
-    return ReplayFunctionAction::Make(inputs, output, location);
+    return ReplayFunctionAction::Make(inputs, output, comment);
 }
 
 SPI_IMPLEMENT_OBJECT_TYPE(ReplayFunctionAction, "ReplayFunctionAction", replay_service, false, 0);
@@ -556,11 +556,11 @@ spi::Value ReplayFunctionAction_caller(
         in_context->ValueToInstance<ReplayMap const>(in_values[0]);
     const ReplayMapConstSP& output =
         in_context->ValueToInstance<ReplayMap const>(in_values[1]);
-    const std::string& location =
+    const std::string& comment =
         in_context->ValueToString(in_values[2], true, "");
 
     const ReplayFunctionActionConstSP& o_result = spi_replay::ReplayFunctionAction::New(
-        inputs, output, location);
+        inputs, output, comment);
     return spi::ObjectConstSP(o_result);
 }
 
@@ -570,7 +570,7 @@ spi::FunctionCaller ReplayFunctionAction_FunctionCaller = {
     {
         {"inputs", spi::ArgType::OBJECT, "ReplayMap", 0, false, false},
         {"output", spi::ArgType::OBJECT, "ReplayMap", 0, false, false},
-        {"location", spi::ArgType::STRING, "string", 0, true, false}
+        {"comment", spi::ArgType::STRING, "string", 0, true, false}
     },
     ReplayFunctionAction_caller
 };

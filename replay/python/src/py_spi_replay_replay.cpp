@@ -408,9 +408,9 @@ static PyTypeObject* ReplayFunctionAction_PyObjectType()
         {"output", (getter)(spi_py_object_getter), NULL,
             "The output from the function.",
             (void*) "output"},
-        {"location", (getter)(spi_py_object_getter), NULL,
-            "Location define by the logfile using the comment that appears before the function definition. This should be where the function was called, * e.g. a cell reference in Excel or a script and line number in Python.",
-            (void*) "location"},
+        {"comment", (getter)(spi_py_object_getter), NULL,
+            "Comment is the last comment defined by the logfile before the function call. This should be where the function was called, * e.g. a cell reference in Excel or a script and line number in Python.",
+            (void*) "comment"},
         {NULL} // sentinel
     };
 
@@ -426,7 +426,7 @@ static PyTypeObject* ReplayFunctionAction_PyObjectType()
         properties,
         methods,
         false,
-        "__init__(self, inputs, output, location=None)",
+        "__init__(self, inputs, output, comment=None)",
         "ReplayAction",
         Py_tp_init, (void*)py_spi_replay_ReplayFunctionAction_init,
         0);

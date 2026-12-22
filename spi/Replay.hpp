@@ -83,7 +83,7 @@ public:
 class SPI_IMPORT ReplayFunctionAction : public ReplayAction
 {
 public:
-    ReplayFunctionAction(const MapConstSP& inputs, const MapConstSP& output, const std::string& location);
+    ReplayFunctionAction(const MapConstSP& inputs, const MapConstSP& output, const std::string& comment);
     void execute(
         const ServiceSP& svc,
         const ObjectRefCacheSP& cache) const override;
@@ -92,11 +92,11 @@ public:
 
     const MapConstSP& inputs() const;
     const MapConstSP& output() const;
-    const std::string& location() const;
+    const std::string& comment() const;
 private:
     MapConstSP m_inputs;
     MapConstSP m_output;
-    std::string m_location;
+    std::string m_comment;
 };
 
 class SPI_IMPORT ReplayObjectAction : public ReplayAction
