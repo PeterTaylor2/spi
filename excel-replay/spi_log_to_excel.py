@@ -27,13 +27,22 @@ namespace. An object that no earlier call produced is created with
   1. the class's own constructor function (the "constructor" named by the
      class, else the class-named function), when the class has one - fields
      the log does not show are left empty to take their defaults;
-  2. otherwise ns.object_make(className, baseName, fieldNames, value...);
-  3. ns.object_from_string for a class with a plain Map field.
+  2. otherwise object_make(className, baseName, fieldNames, value...);
+  3. object_from_string for a class with a plain Map field.
 An Excel function that returns an object takes a baseName as its last
 argument.
 
 Usage:
-    py -3.12 spi_log_to_excel.py --svo-dir SVODIR LOGFILE [-o OUT.xlsx] [--open]
+    py -3.12 spi_log_to_excel.py --svo-dir SVODIR [--xlo-dir DIR] LOGFILE [-o OUT.xlsx] [--open]
+
+The Excel build writes its generator options to NAMESPACE-xlo.json (clib-xlo.json)
+next to the .svo files; the file for each namespace found is read, so several
+namespaces can have different options (--xlo-dir if they are elsewhere). The
+keys used are funcNameSep, nameAtEnd, upperCase, nsUpperCase, noObjectFuncs,
+noPrefixObjectFuncs, objectMake and objectFromString (objectToString is read but
+not used yet); any other key is ignored. A namespace with no such file gets the
+defaults of clib: separator '.', baseName last, no case change, object_make and
+object_from_string prefixed with the namespace.
 
 Load the service add-ins in Excel, open the workbook and recalculate
 (Ctrl+Alt+F9); with --with-checks the Summary sheet shows OK/DIFF/ERROR
@@ -75,6 +84,7 @@ import argparse
 import datetime
 import functools
 import glob
+import json
 import math
 import os
 import sys
@@ -327,6 +337,72 @@ LABEL_FONT = Font(color="595959")
 COL_STEP, COL_LABEL, COL_INPUT, COL_RESULT = 1, 2, 3, 4
 
 
+class ExcelNames(object):
+    """How the Excel build names its functions, from the options JSON it
+    wrote (only the keys used here; any other key is ignored)."""
+    DEFAULTS = {"funcNameSep": ".", "nameAtEnd": True, "upperCase": False, "nsUpperCase": False,
+                "noObjectFuncs": False, "noPrefixObjectFuncs": False,
+                "objectMake": "object_make", "objectFromString": "object_from_string",
+                "objectToString": "object_to_string"}
+
+    def __init__(self, path=None):
+        self.opt = dict(self.DEFAULTS)
+        if path:
+            with open(path) as f:
+                given = json.load(f)
+            self.opt.update((k, v) for k, v in given.items() if k in self.DEFAULTS)
+        self.sep = self.opt["funcNameSep"]
+        self.name_at_end = bool(self.opt["nameAtEnd"])
+
+    def ns(self, ns):
+        return ns.upper() if self.opt["nsUpperCase"] else ns
+
+    def join(self, ns, *parts):
+        """ns, then names that are already in their final case."""
+        return self.sep.join(p for p in (self.ns(ns),) + parts if p)
+
+    def function(self, functor, is_class=False):
+        """The Excel name of a logged function ('ns.name', or 'ns.Class.method'
+        for a method). A class and a method name are never converted to upper
+        case; a plain function name is when upperCase is set."""
+        ns, dot, rest = functor.partition(".")
+        if not dot:
+            return functor
+        if "." in rest:
+            return self.join(ns, *rest.split("."))
+        return self.join(ns, rest.upper() if self.opt["upperCase"] and not is_class else rest)
+
+    def object_func(self, ns, key):
+        """objectMake etc: prefixed with the namespace unless the object
+        functions are implemented elsewhere or are not prefixed."""
+        name = self.opt[key]
+        if self.opt["noObjectFuncs"] or self.opt["noPrefixObjectFuncs"] or not ns:
+            return name
+        return self.join(ns, name)
+
+
+class NameSet(object):
+    """The ExcelNames for each namespace, from NAMESPACE-xlo.json in xlo_dir
+    (defaults for a namespace with no such file)."""
+    def __init__(self, xlo_dir):
+        self.xlo_dir = xlo_dir
+        self.by_ns = {}
+        self.info = []
+
+    def get(self, ns):
+        if ns not in self.by_ns:
+            path = os.path.join(self.xlo_dir, "%s-xlo.json" % ns) if ns else None
+            if path and os.path.isfile(path):
+                self.by_ns[ns] = ExcelNames(path)
+                self.info.append("%s: options from %s" % (ns, path))
+            else:
+                self.by_ns[ns] = ExcelNames()
+                self.info.append("%s: no %s-xlo.json in %s - default options" % (ns, ns, self.xlo_dir))
+                sys.stderr.write("Warning: no %s-xlo.json in %s - using the default options for %s\n"
+                                 % (ns, self.xlo_dir, ns))
+        return self.by_ns[ns]
+
+
 class Step(object):
     """One row of the workbook: a logged call or an object to be created.
     inputs is a list of (name, value) in the order the Excel function takes
@@ -469,7 +545,7 @@ class Sheet(object):
         # takes them (the baseName is one of them)
         items = list(step.inputs)
         if step.base is not None:
-            items.insert(1 if step.base_pos == 1 else len(items), ("baseName", step.base))
+            items.insert(len(items) if step.base_pos < 0 else step.base_pos, ("baseName", step.base))
         args, r, right = [], head + 1, max(COL_INPUT, COL_RESULT)
         for name, v in items:
             if v is MISSING:
@@ -497,19 +573,25 @@ class Sheet(object):
 
         # the result: a list or matrix gets its own row(s), like the inputs
         out = step.output
-        if step.returns_object or not is_seq(out):
+        if step.output_names:
+            # several named outputs: one row each, whatever their shape (a list
+            # runs across the row); the add-in returns them as columns, so the
+            # formula is transposed
+            out = [x if is_seq(x) else [x] for x in out]
+            onrows, oncols = _shape(out)
+        elif step.returns_object or not is_seq(out):
             onrows, oncols = 1, 1
         else:
             onrows, oncols = _shape(out)
         res_row = r
-        label = "result"
-        if step.output_names:
-            label = "result (%s)" % ", ".join(step.output_names)    # several outputs
-        ws.cell(res_row, COL_LABEL, label).font = LABEL_FONT
+        ws.cell(res_row, COL_LABEL, "result").font = LABEL_FONT
+        if step.output_names:               # each output named, in the inputs' column
+            for i, name in enumerate(step.output_names):
+                ws.cell(res_row + i, COL_INPUT, name).font = LABEL_FONT
         res_rng = _range(res_row, COL_RESULT, onrows, oncols)
         formula = "=%s(%s)" % (step.functor, ",".join(args))
-        if is_seq(out) and not is_matrix(out) and not step.returns_object and oncols > 1 \
-                and not step.output_names:
+        if step.output_names or (is_seq(out) and not is_matrix(out) and not step.returns_object
+                                 and oncols > 1):
             # the add-in returns a one-dimensional array as a column, and over
             # a row Excel would repeat its first element: transpose it
             formula = "=TRANSPOSE(%s)" % formula[1:]
@@ -534,14 +616,43 @@ class Sheet(object):
         if self.checks and step.has_output:
             is_array = onrows * oncols > 1
             ws.cell(r, COL_LABEL, "logged output").font = LABEL_FONT
+            if step.output_names:
+                for i, name in enumerate(step.output_names):
+                    ws.cell(r + i, COL_INPUT, name).font = LABEL_FONT
             for i in range(onrows):
                 for j in range(oncols):
+                    if step.output_names and j >= len(out[i]):
+                        continue                    # past the end of that output
                     c = _set(ws, r + i, COL_RESULT + j, _item(out, i, j) if is_array else out)
                     c.font = LOGGED_FONT
             log_rng = _range(r, COL_RESULT, onrows, oncols)
+            log_row = r
             r += onrows
-            ws.cell(r, COL_LABEL, "check").font = LABEL_FONT
-            self._write_check(ws.cell(r, COL_RESULT), step, res_rng, log_rng, is_array)
+            if step.output_names:
+                # the outputs need not be arrays, or have the same length, so
+                # each is checked over its own length and then combined
+                first = r
+                for i, name in enumerate(step.output_names):
+                    x = step.output[i]
+                    if is_seq(x) and len(x) == 1:
+                        x = x[0]
+                    n_i = len(x) if is_seq(x) else 1
+                    if i == 0:
+                        ws.cell(r, COL_LABEL, "check").font = LABEL_FONT
+                    ws.cell(r, COL_INPUT, name).font = LABEL_FONT
+                    self._write_check(ws.cell(r, COL_RESULT), step,
+                                      _range(res_row + i, COL_RESULT, 1, n_i),
+                                      _range(log_row + i, COL_RESULT, 1, n_i), n_i > 1, x)
+                    r += 1
+                rng = _range(first, COL_RESULT, r - first, 1)
+                ws.cell(r, COL_INPUT, "all").font = LABEL_FONT
+                c = ws.cell(r, COL_RESULT)
+                c.value = ('=IF(COUNTIF(%s,"OK*")=ROWS(%s),"OK",IF(COUNTIF(%s,"ERROR")>0,"ERROR","DIFF"))'
+                           % (rng, rng, rng))
+                c.font = Font(bold=True)
+            else:
+                ws.cell(r, COL_LABEL, "check").font = LABEL_FONT
+                self._write_check(ws.cell(r, COL_RESULT), step, res_rng, log_rng, is_array, out)
             check = (r, COL_RESULT)
             r += 1
 
@@ -554,9 +665,8 @@ class Sheet(object):
         self.max_col = max(self.max_col, right)
         return r + 1, check                     # a blank row between blocks
 
-    def _write_check(self, c, step, res, log, is_array):
+    def _write_check(self, c, step, res, log, is_array, out):
         tol = self.options.tolerance
-        out = step.output
         if is_error(out):
             c.value = '=IF(ISERROR(%s),"OK (error expected)","DIFF - logged an error")' % res
         elif step.returns_object and out is None:
@@ -665,6 +775,7 @@ class ExcelGenerator(spi_replay.ReplayCodeGenerator):
         self.options = options
         self.objects = {}
         self.default_ns = services.only_namespace()   # for a class no service knows
+        self.nameset = options.nameset
 
     @_traced
     def GenerateFunction(self, action):
@@ -673,6 +784,8 @@ class ExcelGenerator(spi_replay.ReplayCodeGenerator):
         if "." in functor and self.default_ns is None:
             self.default_ns = functor.partition(".")[0]
         fn = self.services.find_function(functor)
+        names = self.nameset.get(functor.partition(".")[0] if "." in functor else self.default_ns)
+        excel_name = names.function(functor, isinstance(fn, spdoc.Class))
         fields = OrderedDict((k, self._simplify(v)) for k, v in map_fields(inputs))
         self._ensure_values(fields.values())
 
@@ -706,8 +819,8 @@ class ExcelGenerator(spi_replay.ReplayCodeGenerator):
             required = [k for k, v in fields.items() if v is None and optional.get(k) is False]
 
         source = trim_comment(getattr(action, "comment", ""), functor)
-        step = Step(functor, list(fields.items()), "call", returns_object, out_value,
-                    out_map is not None, source, base, required=required)
+        step = Step(excel_name, list(fields.items()), "call", returns_object, out_value,
+                    out_map is not None, source, base, base_pos=-1 if names.name_at_end else 0, required=required)
         step.output_names = out_names
         self.sheet.add(step)
 
@@ -721,7 +834,7 @@ class ExcelGenerator(spi_replay.ReplayCodeGenerator):
     @_traced
     def GenerateObject(self, action):
         m = action.inputs
-        self._make_object(m, "needed by a later call (object *%d)" % m.ref if m.ref > 0 else "inline object")
+        self._make_object(m)
 
     _PLAIN_TYPES = {"STRING": str, "CHAR": str, "INT": int, "DOUBLE": (int, float), "BOOL": bool,
                     "DATE": datetime.date, "DATETIME": datetime.datetime}
@@ -729,7 +842,9 @@ class ExcelGenerator(spi_replay.ReplayCodeGenerator):
     def _simplify(self, v):
         """An object that is only there to be coerced from a plain value
         (DateInterval { name = "6M" }, never referred to again) is entered as
-        that value - Excel makes the object itself."""
+        that value - Excel makes the object itself. Only with --coerce."""
+        if not self.options.coerce:
+            return v
         if is_seq(v):
             return [self._simplify(x) for x in v]
         if is_map(v) and v.className and not v.ref:
@@ -755,9 +870,9 @@ class ExcelGenerator(spi_replay.ReplayCodeGenerator):
                 if _key(v) not in self.sheet.cell_of_key:
                     self.sheet._handle(v)           # records it as unresolved
             elif is_map(v) and v.className:
-                self._make_object(v, "inline object")
+                self._make_object(v)
 
-    def _make_object(self, m, source):
+    def _make_object(self, m):
         if _key(m) in self.sheet.cell_of_key:
             return                                  # an earlier call produced it
         simple = OrderedDict((k, self._simplify(v)) for k, v in map_fields(m))
@@ -767,6 +882,8 @@ class ExcelGenerator(spi_replay.ReplayCodeGenerator):
         cls_name = m.className
         cls = self.services.find_class(cls_name)
         ns = cls.ServiceNamespace() if cls is not None else (self.default_ns or "")
+        names = self.nameset.get(ns)
+        base_pos = -1 if names.name_at_end else 0
         public = [(k, v) for k, v in simple.items() if not k.startswith("_")]
         plain = any(_has_plain_map(v) for _, v in public)
         base = cls_name.split(".")[-1]
@@ -777,23 +894,23 @@ class ExcelGenerator(spi_replay.ReplayCodeGenerator):
             # the class's own constructor; fields the log doesn't show are
             # empty (their default) and trailing ones are left off
             if cls.constructor:
-                fname = ".".join(p for p in (ns, cls.ns, cls.constructor) if p)
+                fname = names.join(ns, cls.ns, cls.constructor)
             else:
-                fname = ".".join(p for p in (ns, cls_name) if p)
+                fname = names.join(ns, cls_name)
             values = dict(public)
             inputs = [(a.name, values.get(a.name, MISSING)) for a in attrs]
             while inputs and inputs[-1][1] is MISSING:
                 inputs.pop()
-            step = Step(fname, inputs, "object", True, m, True, source, base)
+            step = Step(fname, inputs, "object", True, m, True, "", base, base_pos=base_pos)
         elif not plain:
-            fname = self.options.object_make_name.format(ns=ns) if ns else "object_make"
+            fname = names.object_func(ns, "objectMake")
             names = [k for k, _ in public]
             inputs = [("class name", cls_name), ("field names", names)] + public
-            step = Step(fname, inputs, "object (make)", True, m, True, source, base, base_pos=1)
+            step = Step(fname, inputs, "object (make)", True, m, True, "", base, base_pos=1)
         else:
-            fname = "%s.object_from_string" % ns if ns else "object_from_string"
+            fname = names.object_func(ns, "objectFromString")
             inputs = [("object text", _text_cells(object_text_lines(m, self.objects)))]
-            step = Step(fname, inputs, "object (from string)", True, m, True, source, base, base_pos=1)
+            step = Step(fname, inputs, "object (from string)", True, m, True, "", base, base_pos=1)
         self.sheet.add(step)
 
 # ---------------------------------------------------------------------------
@@ -803,12 +920,19 @@ def main(argv=None):
     ap.add_argument("logfile")
     ap.add_argument("--wait", "-w", action="store_true", help="wait for a keypress before exiting")
     ap.add_argument("-o", "--output", help="output .xlsx (default: LOGFILE with .xlsx extension)")
+    ap.add_argument("--output-dir", metavar="DIR",
+                    help="put the workbook, named after the log file, in this directory "
+                         "(default: the directory of the log file; -o overrides it)")
     ap.add_argument("--svo-dir", required=True,
                     help="directory holding the service descriptions (*.svo)")
     ap.add_argument("--open", action="store_true", help="open the workbook when it has been written")
-    ap.add_argument("--object-make-name", default="{ns}.object_make",
-                    help="Excel function creating an object from field names and values; {ns} is the "
-                         "service namespace (default: %(default)s)")
+    ap.add_argument("--xlo-dir", metavar="DIR",
+                    help="directory holding NAMESPACE-xlo.json, the options the Excel build was "
+                         "generated with (default: the --svo-dir)")
+    ap.add_argument("--coerce", action="store_true",
+                    help="enter an object with a single field that its class can be coerced from "
+                         "(DateInterval {name = \"6M\"}) as that plain value, leaving Excel to coerce "
+                         "it, instead of building the object")
     ap.add_argument("--results-left", action="store_true",
                     help="results in column C and inputs in column D (default: inputs in C, results in D)")
     ap.add_argument("--with-checks", action="store_true",
@@ -825,6 +949,7 @@ def main(argv=None):
     if options.wait:
         input("Press enter to continue:")
 
+    options.nameset = NameSet(options.xlo_dir or options.svo_dir)
     services = ServiceSet(options.svo_dir)
     log = spi_replay.ReplayLog.Read(options.logfile)
 
@@ -836,7 +961,14 @@ def main(argv=None):
     info = ["Services in the log: %s" % ", ".join(log.serviceNames),
             "Service descriptions from %s:" % os.path.abspath(options.svo_dir)]
     info += ["    " + line for line in services.info]
-    out = options.output or os.path.splitext(options.logfile)[0] + ".xlsx"
+    info += ["Excel generator options:"] + ["    " + line for line in options.nameset.info]
+    if options.output:
+        out = options.output
+    else:
+        out = os.path.splitext(os.path.basename(options.logfile))[0] + ".xlsx"
+        out = os.path.join(options.output_dir or os.path.dirname(options.logfile), out)
+    if os.path.dirname(out) and not os.path.isdir(os.path.dirname(out)):
+        os.makedirs(os.path.dirname(out))
     sheet.save(out, info)
     n_calls = sum(1 for s in sheet.steps if s.kind == "call")
     print("Wrote %s: %d logged calls, %d objects recreated" % (out, n_calls, len(sheet.steps) - n_calls))
