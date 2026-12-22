@@ -644,6 +644,8 @@ class Sheet(object):
                 for j in range(oncols):
                     if step.output_names and j >= len(out[i]):
                         continue                    # past the end of that output
+                    if not is_array and is_seq(out) and not out:
+                        continue                    # an empty array: nothing to show
                     c = _set(ws, r + i, COL_RESULT + j, _item(out, i, j) if is_array else out)
                     c.font = LOGGED_FONT
             log_rng = _range(r, COL_RESULT, onrows, oncols)
@@ -657,7 +659,7 @@ class Sheet(object):
                     x = step.output[i]
                     if is_seq(x) and len(x) == 1:
                         x = x[0]
-                    n_i = len(x) if is_seq(x) else 1
+                    n_i = max(len(x), 1) if is_seq(x) else 1
                     if i == 0:
                         ws.cell(r, COL_LABEL, "check").font = LABEL_FONT
                     ws.cell(r, COL_INPUT, name).font = LABEL_FONT
@@ -690,6 +692,9 @@ class Sheet(object):
         tol = self.options.tolerance
         if is_error(out):
             c.value = '=IF(ISERROR(%s),"OK (error expected)","DIFF - logged an error")' % res
+        elif is_seq(out) and not out:
+            # the log has an empty array: the result should be empty (an error is reported as one)
+            c.value = '=IF(ISERROR(%s),"ERROR",IF(%s="","OK","DIFF"))' % (res, res)
         elif step.returns_object and out is None:
             # the log has NULL: the result should be empty
             c.value = '=IF(ISERROR(%s),"ERROR",IF(%s="","OK","DIFF"))' % (res, res)
