@@ -258,7 +258,7 @@ class ServiceSet(object):
         self.info = []
         self._warned = set()
         self.unknown_classes = set()    # classes no service description knows
-        self._classes = {}
+        self._classes = {}              # namespace -> {name in the log: class name}
         for ns, group in groups.items():
             base = [s for _, s in group if not s.sharedService]
             shared = [s for _, s in group if s.sharedService]
@@ -268,7 +268,15 @@ class ServiceSet(object):
                 continue
             merged = base[0].CombineSharedServices(shared) if shared else base[0]
             self.by_ns[ns] = merged
-            self._classes[ns] = set(merged.getClasses())
+            # instances are serialised under the class's ObjectName() (its objectName, else its name)
+            names = {}
+            for cname in merged.getClasses():
+                names[cname] = cname
+                cls = merged.getClass(cname)
+                logged = cls.ObjectName()           # objectName if the class has one, else its name
+                if logged and isinstance(logged, str):
+                    names[logged] = cname
+            self._classes[ns] = names
             self.info.append("%s: %s %s (%d file(s))" % (ns, base[0].name, base[0].version, len(group)))
 
     def only_namespace(self):
@@ -312,7 +320,7 @@ class ServiceSet(object):
     def find_class(self, class_name):
         for ns, svc in self.by_ns.items():
             if class_name in self._classes[ns]:
-                return svc.getClass(class_name)
+                return svc.getClass(self._classes[ns][class_name])
         self.unknown_classes.add(class_name)
         return None
 
@@ -390,6 +398,9 @@ class NameSet(object):
         self.info = []
 
     def get(self, ns):
+        if not ns:                      # unknown namespace: the defaults, said once where it arises
+            ns = ""
+            self.by_ns.setdefault(ns, ExcelNames())
         if ns not in self.by_ns:
             path = os.path.join(self.xlo_dir, "%s-xlo.json" % ns) if ns else None
             if path and os.path.isfile(path):
@@ -553,6 +564,14 @@ class Sheet(object):
                 continue
             if is_seq(v) and len(v) == 1 and (is_ref(v[0]) or (is_map(v[0]) and v[0].className)):
                 v = v[0]                        # a single object in a one-element array
+            if is_seq(v) and len(v) == 0:
+                # an empty array is nothing passed: arrays are always optional, and a
+                # blank cell would be an array with one undefined element
+                ws.cell(r, COL_LABEL, name).font = LABEL_FONT
+                ws.cell(r, COL_INPUT).fill = INPUT_FILL
+                args.append("")
+                r += 1
+                continue
             nrows, ncols = _shape(v)
             ws.cell(r, COL_LABEL, name).font = LABEL_FONT
             for i in range(nrows):
@@ -589,6 +608,8 @@ class Sheet(object):
             for i, name in enumerate(step.output_names):
                 ws.cell(res_row + i, COL_INPUT, name).font = LABEL_FONT
         res_rng = _range(res_row, COL_RESULT, onrows, oncols)
+        while args and args[-1] == "":
+            args.pop()                          # trailing arguments left out
         formula = "=%s(%s)" % (step.functor, ",".join(args))
         if step.output_names or (is_seq(out) and not is_matrix(out) and not step.returns_object
                                  and oncols > 1):
@@ -775,6 +796,7 @@ class ExcelGenerator(spi_replay.ReplayCodeGenerator):
         self.options = options
         self.objects = {}
         self.default_ns = services.only_namespace()   # for a class no service knows
+        self.unknown_ns_warned = set()
         self.nameset = options.nameset
 
     @_traced
@@ -882,6 +904,11 @@ class ExcelGenerator(spi_replay.ReplayCodeGenerator):
         cls_name = m.className
         cls = self.services.find_class(cls_name)
         ns = cls.ServiceNamespace() if cls is not None else (self.default_ns or "")
+        if not ns and cls_name not in self.unknown_ns_warned:
+            self.unknown_ns_warned.add(cls_name)
+            sys.stderr.write("Warning: class %s has no service description and the namespace of the "
+                             "log is not known - using the default options and no namespace prefix "
+                             "for it\n" % cls_name)
         names = self.nameset.get(ns)
         base_pos = -1 if names.name_at_end else 0
         public = [(k, v) for k, v in simple.items() if not k.startswith("_")]
@@ -896,16 +923,19 @@ class ExcelGenerator(spi_replay.ReplayCodeGenerator):
             if cls.constructor:
                 fname = names.join(ns, cls.ns, cls.constructor)
             else:
-                fname = names.join(ns, cls_name)
-            values = dict(public)
+                fname = names.join(ns, cls.name)        # not the objectName the log uses
+            # an empty vector is left out like a field the log doesn't show: in a cell
+            # it would be a vector with one undefined element
+            values = dict((k, v) for k, v in public if not (is_seq(v) and len(v) == 0))
             inputs = [(a.name, values.get(a.name, MISSING)) for a in attrs]
             while inputs and inputs[-1][1] is MISSING:
                 inputs.pop()
             step = Step(fname, inputs, "object", True, m, True, "", base, base_pos=base_pos)
         elif not plain:
             fname = names.object_func(ns, "objectMake")
-            names = [k for k, _ in public]
-            inputs = [("class name", cls_name), ("field names", names)] + public
+            public = [(k, v) for k, v in public if not (is_seq(v) and len(v) == 0)]   # see above
+            fields = [k for k, _ in public]
+            inputs = [("class name", cls_name), ("field names", fields)] + public
             step = Step(fname, inputs, "object (make)", True, m, True, "", base, base_pos=1)
         else:
             fname = names.object_func(ns, "objectFromString")
@@ -955,6 +985,18 @@ def main(argv=None):
 
     sheet = Sheet(options, options.logfile)
     generator = ExcelGenerator(sheet, services, options)
+
+    if generator.default_ns is None:
+        # several namespaces: an object of a class no service describes, logged
+        # before any call, would otherwise have none - use the first call's
+        try:
+            for a in log.actions:
+                name = getattr(getattr(a, "inputs", None), "className", "")
+                if isinstance(a, spi_replay.ReplayFunctionAction) and "." in name:
+                    generator.default_ns = name.partition(".")[0]
+                    break
+        except Exception:
+            pass
 
     log.generateCode(generator)
 
