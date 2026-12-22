@@ -450,6 +450,8 @@ def _text_cells(lines, limit=32000):
 
 
 def _excel_scalar(v):
+    if is_ref(v):
+        return "*%d" % v.ref                # an object the log only refers to
     if is_error(v):
         return "#ERROR: " + v.error
     if is_map(v):
@@ -627,7 +629,7 @@ class Sheet(object):
                 c.font = Font(bold=True)
                 _format_like(c, _item(out, i, j))
         step.handle_cell = (res_row, COL_RESULT)
-        if is_map(out) and out.className:
+        if is_ref(out) or (is_map(out) and out.className):
             self.cell_of_key.setdefault(_key(out), step.handle_cell)
         right = max(right, COL_RESULT + oncols - 1)
         r = res_row + onrows
